@@ -1,6 +1,8 @@
-# ⚡ Ôn Thi Trắc Nghiệm Triết Học Mác - Lênin (511 Câu)
+# ⚡ Ôn Thi Cuối Kỳ Triết Học Mác - Lênin — PTIT (511 Câu)
 
-Ứng dụng web ôn thi trắc nghiệm **Triết học Mác - Lênin** (ngân hàng 511 câu hỏi gồm 3 chương: **Chương 1 — 168 câu**, **Chương 2 — 155 câu**, **Chương 3 — 188 câu**), được thiết kế tối giản, tốc độ cao để sinh viên ôn tập, cày câu sai và thi thử trực tiếp trên trình duyệt — không cần cài đặt hay build tool.
+Ứng dụng web ôn thi cuối kỳ môn **Triết học Mác - Lênin** dành cho **sinh viên PTIT**. Bộ câu hỏi được tổng hợp từ **ngân hàng đề PTIT gồm 511 câu hỏi** chia theo 3 chương (**Chương 1: 168 câu**, **Chương 2: 155 câu**, **Chương 3: 188 câu**), chạy thuần trên trình duyệt — không cần cài đặt hay build tool.
+
+> **⚠️ Lưu ý quan trọng:** Phần **gợi ý & giải thích** cho từng câu được phân tích, đối chiếu lại từ giáo trình Triết học Mác - Lênin và **chỉ mang tính chất tham khảo**. Sinh viên nên tự kiểm duyệt kỹ lại với giáo trình chính thức và tài liệu giảng viên (đặc biệt ở các câu có gắn cờ `⚠️ Lưu ý / Bẫy`).
 
 ## ✨ Tính năng nổi bật
 
@@ -32,7 +34,7 @@
 Chỉ cần Python (không cần Node.js / npm):
 
 ```bash
-git clone <link-repo-cua-ban>
+git clone https://github.com/hth-88/triet-quiz-app.git
 cd triet-quiz-app
 python -m http.server 8000
 ```
