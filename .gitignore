@@ -1,0 +1,18 @@
+# AI internal rules & generated planning docs
+.agent/
+docs/
+
+# Raw source PDFs (keep repo lightweight & clean)
+raw/
+
+# Python cache & temporary RAG/batch files
+__pycache__/
+*.py[cod]
+scripts/_rag_*.txt
+data/_exp_*.json
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

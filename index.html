@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ôn Thi Triết Học Mác - Lênin (511 Câu)</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">⚡</span>
+          <div>
+            <h1>Triết Học Mác - Lênin</h1>
+            <p class="subtitle">Ngân hàng 511 câu trắc nghiệm • Lưới GPLX &amp; Thi thử</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-theme" class="icon-btn" title="Chuyển chế độ Sáng/Tối"
+            aria-label="Chuyển chế độ Sáng/Tối">☀️</button>
+          <div class="dropdown-wrap">
+            <button id="btn-data-menu" class="btn-ghost" aria-haspopup="true" aria-expanded="false">
+              💾 Dữ liệu ▾
+            </button>
+            <div id="data-menu-dropdown" class="dropdown-menu" role="menu" hidden>
+              <button id="btn-export" class="dropdown-item" role="menuitem">📤 Xuất tiến độ (JSON)</button>
+              <button id="btn-import" class="dropdown-item" role="menuitem">📥 Nhập tiến độ (JSON)</button>
+              <hr class="dropdown-sep">
+              <button id="btn-reset" class="dropdown-item dropdown-item-danger" role="menuitem">🗑️ Xóa toàn bộ tiến
+                độ</button>
+            </div>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="mastered-text">Đúng 0/511 câu (Đã thuộc 0)</span>
+          <span id="mastered-pct">0%</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="511" aria-valuenow="0">
+          <div id="mastered-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 3 MINIMAL NAVIGATION TABS -->
+      <nav class="mode-tabs" role="tablist" aria-label="Chế độ học">
+        <button class="tab-btn active" data-tab="study" role="tab" aria-selected="true">
+          🎯 Ôn tập
+        </button>
+        <button class="tab-btn" data-tab="speed" role="tab" aria-selected="false">
+          ⚡ Nhồi nhanh
+        </button>
+        <button class="tab-btn" data-tab="exam" role="tab" aria-selected="false">
+          ⏱️ Thi thử 50 câu
+        </button>
+      </nav>
+    </header>
+
+    <!-- LOADING / ERROR STATE -->
+    <div id="status-banner" class="card status-card">
+      Đang tải 511 câu hỏi và dữ liệu ôn tập...
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main id="main-content" class="main-content" hidden>
+      <!-- ================= TAB 1: STUDY MODE (GPLX MAP + FILTERS) ================= -->
+      <section id="tab-study" class="tab-panel active">
+        <div class="study-layout">
+          <!-- LEFT COLUMN: CONTROLS + QUESTION CARD + HINT/EXPLANATION -->
+          <div class="study-main">
+            <div class="card controls-card">
+              <div class="filter-group">
+                <span class="filter-label">Phạm vi</span>
+                <div class="chapter-pills" id="study-chapter-pills">
+                  <button class="pill-btn active" data-chapter="all">Tất cả (511)</button>
+                  <button class="pill-btn" data-chapter="1">Chương 1 (168)</button>
+                  <button class="pill-btn" data-chapter="2">Chương 2 (155)</button>
+                  <button class="pill-btn" data-chapter="3">Chương 3 (188)</button>
+                </div>
+              </div>
+
+              <div class="filter-group filter-group-sep">
+                <span class="filter-label">Trạng thái</span>
+                <div class="chapter-pills" id="study-status-pills">
+                  <button class="pill-btn active" data-status="all">Tất cả</button>
+                  <button class="pill-btn" data-status="todo">Chưa làm &amp; Sai</button>
+                  <button class="pill-btn" data-status="wrong">
+                    Chỉ câu sai <span id="scope-wrong-badge" class="pill-count">0</span>
+                  </button>
+                  <button class="pill-btn" data-status="correct">Đã đúng</button>
+                </div>
+              </div>
+
+              <div class="toggles-row">
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-shuffle-q">
+                  <span>Xáo trộn câu hỏi</span>
+                </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-shuffle-a">
+                  <span>Xáo trộn A/B/C/D</span>
+                </label>
+                <button id="btn-open-map-mobile" class="btn-secondary btn-mobile-map" type="button">
+                  🗺️ Lưới câu hỏi
+                </button>
+              </div>
+            </div>
+
+            <div id="study-empty" class="card empty-card" hidden>
+              <h3>🎉 Không còn câu nào trong bộ lọc hiện tại!</h3>
+              <p id="study-empty-msg">Hãy đổi bộ lọc trạng thái về "Tất cả" hoặc chọn chương khác để tiếp tục ôn tập.
+              </p>
+              <button id="btn-study-reset-filter" class="btn-primary">Xem tất cả câu trong phạm vi</button>
+            </div>
+
+            <div id="study-card-wrap">
+              <article class="card question-card">
+                <div class="q-header">
+                  <div class="q-badges">
+                    <span id="study-pos" class="badge badge-neutral">1 / 511</span>
+                    <span id="study-qid" class="badge badge-chapter">Chương 1 • Câu 1</span>
+                    <span id="study-status-badge" class="badge badge-neutral">Chưa làm</span>
+                  </div>
+                  <div class="q-stats-mini">
+                    <span id="study-streak" title="Trả lời đúng 2 lần liên tiếp = Đã thuộc">Chuỗi: 0/2</span>
+                    <span id="study-wrong-stat" class="text-danger" hidden>Sai: 0</span>
+                  </div>
+                </div>
+
+                <h2 id="study-question-text" class="question-text"></h2>
+
+                <div id="study-options" class="options-list" role="radiogroup"></div>
+
+                <div class="card-footer-actions">
+                  <button id="btn-study-prev" class="btn-secondary">← Câu trước</button>
+                  <button id="btn-toggle-hint" class="btn-ghost">💡 Gợi ý (H)</button>
+                  <button id="btn-study-next" class="btn-primary">Câu tiếp →</button>
+                </div>
+              </article>
+
+              <!-- HINT BOX (BEFORE ANSWERING - NO SPOILER) -->
+              <section id="study-hint-box" class="card hint-card" hidden>
+                <div class="theory-header">
+                  <span class="hint-tag">💡 Gợi ý tư duy (chưa lộ đáp án)</span>
+                  <strong id="study-hint-title" class="theory-title"></strong>
+                </div>
+                <p id="study-hint-body" class="theory-summary"></p>
+              </section>
+
+              <!-- EXPLANATION BOX (AFTER ANSWERING) -->
+              <section id="study-explain-box" class="card theory-card" hidden>
+                <div class="theory-header">
+                  <span class="theory-tag">📚 Giải thích &amp; Từ khóa phản xạ</span>
+                  <strong id="study-explain-title" class="theory-title"></strong>
+                </div>
+                <p id="study-explain-body" class="theory-summary"></p>
+                <div id="study-explain-keywords" class="keyword-chips"></div>
+                <div id="study-explain-trap" class="theory-trap" hidden></div>
+              </section>
+
+              <p class="kbd-hints">
+                Phím tắt: <kbd>1</kbd>–<kbd>4</kbd> hoặc <kbd>A</kbd>–<kbd>D</kbd> chọn đáp án •
+                <kbd>Enter</kbd> / <kbd>Space</kbd> / <kbd>→</kbd> câu tiếp •
+                <kbd>←</kbd> câu trước • <kbd>H</kbd> bật/tắt gợi ý
+              </p>
+            </div>
+          </div>
+
+          <!-- RIGHT SIDEBAR (DESKTOP >= 960px): GPLX QUESTION MAP -->
+          <aside class="study-sidebar" aria-label="Lưới câu hỏi">
+            <div class="card gplx-card">
+              <div class="gplx-head">
+                <strong>Lưới câu hỏi</strong>
+                <span id="gplx-filter-count" class="muted-small">511 câu</span>
+              </div>
+              <div id="gplx-stats-desktop" class="gplx-stats">Đã làm 0/511 • Đúng 0 • Sai 0</div>
+              <div class="gplx-legend">
+                <span><i class="dot dot-unseen"></i> Chưa làm</span>
+                <span><i class="dot dot-correct"></i> Đúng</span>
+                <span><i class="dot dot-wrong"></i> Sai</span>
+              </div>
+              <div id="gplx-grid-desktop" class="gplx-grid"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= TAB 2: SPEED READ / KEYWORD MODE ================= -->
+      <section id="tab-speed" class="tab-panel single-col" hidden>
+        <div class="card controls-card">
+          <div class="chapter-pills" id="speed-chapter-pills">
+            <button class="pill-btn active" data-chapter="all">Tất cả (511)</button>
+            <button class="pill-btn" data-chapter="1">Chương 1</button>
+            <button class="pill-btn" data-chapter="2">Chương 2</button>
+            <button class="pill-btn" data-chapter="3">Chương 3</button>
+          </div>
+          <div class="search-row">
+            <input type="search" id="speed-search" class="search-input"
+              placeholder="Tìm nhanh câu hỏi, đáp án đúng, từ khóa (vd: vật chất, Lênin, bước nhảy, cơ sở hạ tầng...)">
+            <span id="speed-count" class="search-count">511 câu</span>
+          </div>
+        </div>
+
+        <div id="speed-list" class="speed-list"></div>
+        <div id="speed-more-wrap" class="center-actions" hidden>
+          <button id="btn-speed-more" class="btn-secondary">Xem thêm câu hỏi</button>
+          <button id="btn-speed-all" class="btn-ghost">Hiện tất cả</button>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: MOCK EXAM (50 QUESTIONS / 40 MIN) ================= -->
+      <section id="tab-exam" class="tab-panel single-col" hidden>
+        <!-- Exam Intro (2 Modes) -->
+        <div id="exam-intro" class="card exam-intro-card">
+          <h2>⏱️ Thi thử 50 câu / 40 phút</h2>
+          <p class="muted-text">Chọn chế độ đề thi. Nộp bài mới chấm điểm, tự động đồng bộ đúng/sai vào tiến độ và mở
+            giải thích cho từng câu.</p>
+
+          <div class="exam-mode-grid" id="exam-mode-pills">
+            <button type="button" class="exam-mode-btn active" data-mode="full">
+              <strong>Full 3 chương</strong>
+              <span>50 câu chuẩn tỉ lệ: 16 C1 + 15 C2 + 19 C3</span>
+            </button>
+            <button type="button" class="exam-mode-btn" data-mode="1">
+              <strong>Riêng Chương 1</strong>
+              <span>50 câu random từ 168 câu Chương 1</span>
+            </button>
+            <button type="button" class="exam-mode-btn" data-mode="2">
+              <strong>Riêng Chương 2</strong>
+              <span>50 câu random từ 155 câu Chương 2</span>
+            </button>
+            <button type="button" class="exam-mode-btn" data-mode="3">
+              <strong>Riêng Chương 3</strong>
+              <span>50 câu random từ 188 câu Chương 3</span>
+            </button>
+          </div>
+
+          <button id="btn-start-exam" class="btn-primary btn-lg">Bắt đầu làm bài</button>
+        </div>
+
+        <!-- Exam Active -->
+        <div id="exam-active" hidden>
+          <div class="card exam-topbar">
+            <div class="exam-timer-wrap">
+              <span class="muted-text">Thời gian còn lại:</span>
+              <strong id="exam-timer" class="exam-timer">40:00</strong>
+            </div>
+            <div class="exam-progress-info">
+              <span id="exam-mode-label" class="badge badge-chapter">Full 3 chương</span>
+              <span id="exam-answered-count">Đã chọn: 0/50</span>
+              <button id="btn-submit-exam" class="btn-primary">Nộp bài</button>
+            </div>
+          </div>
+
+          <!-- Mini-map 50 cells -->
+          <div class="card minimap-card">
+            <div class="minimap-header">
+              <span>Bảng câu hỏi (nhấn số để nhảy nhanh)</span>
+              <span class="minimap-legend">
+                <i class="dot dot-answered"></i> Đã làm
+                <i class="dot dot-current"></i> Đang xem
+              </span>
+            </div>
+            <div id="exam-minimap" class="minimap-grid"></div>
+          </div>
+
+          <!-- Active Exam Question Card -->
+          <article class="card question-card">
+            <div class="q-header">
+              <div class="q-badges">
+                <span id="exam-pos" class="badge badge-neutral">Câu 1 / 50</span>
+                <span id="exam-qid" class="badge badge-chapter">Chương 1</span>
+              </div>
+            </div>
+            <h2 id="exam-question-text" class="question-text"></h2>
+            <div id="exam-options" class="options-list" role="radiogroup"></div>
+            <div class="card-footer-actions">
+              <button id="btn-exam-prev" class="btn-secondary">← Câu trước</button>
+              <button id="btn-exam-next" class="btn-primary">Câu tiếp →</button>
+            </div>
+          </article>
+
+          <p class="kbd-hints">
+            Phím tắt: <kbd>1</kbd>–<kbd>4</kbd> hoặc <kbd>A</kbd>–<kbd>D</kbd> chọn đáp án •
+            <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Enter</kbd> chuyển câu
+          </p>
+        </div>
+
+        <!-- Exam Results -->
+        <div id="exam-result" hidden>
+          <div class="card result-summary-card">
+            <div class="result-score-row">
+              <div>
+                <h2>Kết quả bài thi thử</h2>
+                <p id="exam-result-detail" class="muted-text"></p>
+              </div>
+              <div class="score-box">
+                <div id="exam-score-num" class="score-big">0/50</div>
+                <div id="exam-score-10" class="score-sub">0.0 điểm</div>
+              </div>
+            </div>
+            <div class="result-actions">
+              <div class="chapter-pills" id="exam-review-filter">
+                <button class="pill-btn active" data-filter="wrong">Chỉ xem câu sai</button>
+                <button class="pill-btn" data-filter="all">Xem tất cả 50 câu</button>
+              </div>
+              <div class="result-btns">
+                <button id="btn-exam-change-mode" class="btn-secondary">Đổi chế độ thi</button>
+                <button id="btn-retake-exam" class="btn-primary">🔄 Thi đề mới</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="exam-review-list" class="speed-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MOBILE GPLX QUESTION MAP DRAWER / MODAL -->
+  <div id="map-drawer-backdrop" class="drawer-backdrop" hidden>
+    <div id="map-drawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lưới câu hỏi">
+      <div class="drawer-head">
+        <strong>🗺️ Lưới câu hỏi</strong>
+        <button id="btn-close-map-mobile" class="icon-btn" aria-label="Đóng">✕</button>
+      </div>
+      <div id="gplx-stats-mobile" class="gplx-stats">Đã làm 0/511 • Đúng 0 • Sai 0</div>
+      <div class="gplx-legend">
+        <span><i class="dot dot-unseen"></i> Chưa làm</span>
+        <span><i class="dot dot-correct"></i> Đúng</span>
+        <span><i class="dot dot-wrong"></i> Sai</span>
+      </div>
+      <div id="gplx-grid-mobile" class="gplx-grid gplx-grid-mobile"></div>
+    </div>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+
+</html>
