@@ -1,37 +1,30 @@
-# ⚡ Ôn Thi Cuối Kỳ Triết Học Mác - Lênin — PTIT (511 Câu)
+# Ôn Thi Cuối Kỳ Triết Học Mác - Lênin (PTIT)
 
-Ứng dụng web ôn thi cuối kỳ môn **Triết học Mác - Lênin** dành cho **sinh viên PTIT**. Bộ câu hỏi được tổng hợp từ **ngân hàng đề PTIT gồm 511 câu hỏi** chia theo 3 chương (**Chương 1: 168 câu**, **Chương 2: 155 câu**, **Chương 3: 188 câu**), chạy thuần trên trình duyệt — không cần cài đặt hay build tool.
+Web ôn trắc nghiệm cuối kỳ môn Triết học Mác - Lênin cho sinh viên PTIT, tổng hợp từ ngân hàng đề 511 câu hỏi (Chương 1: 168 câu, Chương 2: 155 câu, Chương 3: 188 câu).
 
-> **⚠️ Lưu ý quan trọng:** Phần **gợi ý & giải thích** cho từng câu được phân tích, đối chiếu lại từ giáo trình Triết học Mác - Lênin và **chỉ mang tính chất tham khảo**. Sinh viên nên tự kiểm duyệt kỹ lại với giáo trình chính thức và tài liệu giảng viên (đặc biệt ở các câu có gắn cờ `⚠️ Lưu ý / Bẫy`).
+🔗 **Dùng trực tiếp trên web:** https://triethoc-ptit.netlify.app/
 
-## ✨ Tính năng nổi bật
+> **Lưu ý:** Phần gợi ý và giải thích trong web được tổng hợp, đối chiếu lại từ giáo trình nên chỉ mang tính chất tham khảo. Mọi người nhớ kiểm tra lại với giáo trình chính thức hoặc slide của giảng viên cho chắc ăn nhé (nhất là mấy câu có gắn cảnh báo dễ nhầm).
 
-- **🎯 Ôn tập kèm Lưới câu hỏi kiểu GPLX:**
-  - Hiển thị trực quan 3 màu **Xám (chưa làm) / Xanh (đúng) / Đỏ (sai)** + thống kê tức thì `Đã làm X/Y • Đúng A • Sai B`, bấm vào số để nhảy câu ngay lập tức.
-  - Bộ lọc theo **Phạm vi** (Tất cả / Chương 1 / 2 / 3) & **Trạng thái** (Tất cả / Chưa làm & Sai / Chỉ câu sai / Đã đúng), hỗ trợ xáo trộn câu hỏi & đáp án.
-  - **Tự động lưu vị trí đang học** cho từng chương — tải lại trang hoặc tắt Xáo trộn sẽ quay đúng câu đang làm dở.
-- **💡 Gợi ý tư duy & Giải thích sát từng câu (511/511 câu):**
-  - Bấm `Gợi ý (H)` trước khi chọn để xem gợi ý ngắn **không lộ đáp án**.
-  - Chọn xong tự động hiện giải thích sát giáo trình, cụm **Chốt nhanh** và cảnh báo **⚠️ Lưu ý / Bẫy** cho các câu dễ nhầm.
-- **⚡ Chế độ Nhồi nhanh (Speed Read):** Ẩn 3 đáp án nhiễu, chỉ hiện Câu hỏi + Đáp án đúng + Mẹo nhớ, kèm thanh tìm kiếm nhanh theo từ khóa.
-- **⏱️ Thi thử 50 câu / 40 phút (2 chế độ):**
-  - **Full 3 chương** chuẩn tỉ lệ `16 C1 + 15 C2 + 19 C3` hoặc **Thi riêng 1 chương** (50 câu random).
-  - Bảng mini-map 50 câu, đồng hồ đếm ngược, nộp bài chấm điểm thang 10 và lọc xem lại chi tiết câu sai.
-- **💾 Lưu tiến độ an toàn:** Tự động lưu trên `localStorage`, hỗ trợ **Export / Import JSON** trong menu `Dữ liệu`, có chế độ **Dark / Light Mode**.
+## Có gì trong web này?
 
-## ⌨️ Phím tắt điều khiển nhanh
+- **Ôn tập theo chương:** Có bảng chọn số câu để nhảy nhanh, tô màu rõ câu chưa làm / đúng / sai, lọc riêng câu sai để làm lại, và tự lưu vị trí câu đang học dở.
+- **Gợi ý & Giải thích:** Bấm `Gợi ý (H)` nếu muốn xem gợi ý trước mà không lộ đáp án; chọn xong sẽ hiện giải thích ngắn kèm từ khóa chốt nhanh.
+- **Chế độ Nhồi nhanh:** Ẩn 3 đáp án nhiễu, chỉ hiện câu hỏi + đáp án đúng + mẹo nhớ, có ô tìm kiếm nhanh theo từ khóa.
+- **Thi thử 50 câu (40 phút):** Chọn thi full 3 chương (tỉ lệ 16 - 15 - 19) hoặc thi riêng từng chương, nộp bài chấm điểm thang 10 và xem lại chi tiết câu sai.
+- **Lưu tiến độ:** Tự lưu trên trình duyệt, có Dark/Light mode và xuất/nhập file JSON nếu muốn chuyển máy.
 
-| Phím | Chức năng |
-| --- | --- |
-| `1`–`4` hoặc `A`–`D` | Chọn đáp án theo thứ tự đang hiển thị |
-| `Enter` / `Space` / `→` | Chuyển sang câu tiếp theo |
-| `←` | Quay lại câu trước |
-| `H` | Bật / tắt Gợi ý (trước khi chọn) hoặc Giải thích (sau khi chọn) |
-| `Esc` | Đóng menu Dữ liệu hoặc Lưới câu hỏi trên mobile |
+## Phím tắt
 
-## 🚀 Chạy Local trên máy tính
+- `1`–`4` hoặc `A`–`D`: Chọn đáp án
+- `Enter` / `Space` / `→`: Câu tiếp theo
+- `←`: Câu trước
+- `H`: Bật / tắt Gợi ý hoặc Giải thích
+- `Esc`: Đóng bảng chọn câu / menu
 
-Chỉ cần Python (không cần Node.js / npm):
+## Chạy trên máy (nếu muốn dùng offline)
+
+Nếu không muốn dùng bản web tại https://triethoc-ptit.netlify.app/, bạn có thể tải về chạy local bằng Python:
 
 ```bash
 git clone https://github.com/hth-88/triet-quiz-app.git
@@ -39,11 +32,4 @@ cd triet-quiz-app
 python -m http.server 8000
 ```
 
-Sau đó mở trình duyệt tại: **http://localhost:8000**
-
-## 🌐 Deploy miễn phí lên Vercel / Netlify
-
-Vì dự án thuần **HTML5 + CSS3 + Vanilla JS** (Zero-Build):
-
-- **Vercel:** Import repo GitHub → **Framework Preset:** `Other` → **Build Command:** để trống → **Output Directory:** `.` → bấm **Deploy**.
-- **Netlify:** Add new site → Import from Git → **Build command:** để trống → **Publish directory:** `.` → bấm **Deploy site**.
+Xong mở trình duyệt vào `http://localhost:8000`.
