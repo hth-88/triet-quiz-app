@@ -28,6 +28,8 @@
               💾 Dữ liệu ▾
             </button>
             <div id="data-menu-dropdown" class="dropdown-menu" role="menu" hidden>
+              <button id="btn-open-ai-config" class="dropdown-item" role="menuitem">🤖 Cấu hình Gemini AI</button>
+              <hr class="dropdown-sep">
               <button id="btn-export" class="dropdown-item" role="menuitem">📤 Xuất tiến độ (JSON)</button>
               <button id="btn-import" class="dropdown-item" role="menuitem">📥 Nhập tiến độ (JSON)</button>
               <hr class="dropdown-sep">
@@ -107,6 +109,9 @@
                   <input type="checkbox" id="opt-shuffle-a">
                   <span>Xáo trộn A/B/C/D</span>
                 </label>
+                <button id="btn-ai-diag-mobile" class="btn-ai btn-mobile-map" type="button">
+                  📊 AI Chẩn đoán
+                </button>
                 <button id="btn-open-map-mobile" class="btn-secondary btn-mobile-map" type="button">
                   🗺️ Lưới câu hỏi
                 </button>
@@ -163,6 +168,17 @@
                 <p id="study-explain-body" class="theory-summary"></p>
                 <div id="study-explain-keywords" class="keyword-chips"></div>
                 <div id="study-explain-trap" class="theory-trap" hidden></div>
+                <div class="explain-ai-footer">
+                  <button id="btn-ai-ask-deeper" class="btn-ai-subtle" type="button">🤖 Hỏi sâu hơn</button>
+                </div>
+                <div id="study-ai-deep-box" class="ai-deep-box" hidden>
+                  <div class="ai-deep-head">
+                    <span class="ai-deep-label">🤖 Trợ lý AI giải thích sâu</span>
+                    <span id="study-ai-deep-meta" class="muted-small"></span>
+                  </div>
+                  <div id="study-ai-deep-status" class="ai-inline-status" hidden></div>
+                  <div id="study-ai-deep-content" class="ai-md-body"></div>
+                </div>
               </section>
 
               <p class="kbd-hints">
@@ -181,6 +197,9 @@
                 <span id="gplx-filter-count" class="muted-small">511 câu</span>
               </div>
               <div id="gplx-stats-desktop" class="gplx-stats">Đã làm 0/511 • Đúng 0 • Sai 0</div>
+              <button id="btn-ai-diag-study" class="btn-ai btn-ai-block" type="button">
+                📊 AI Chẩn đoán điểm yếu
+              </button>
               <div class="gplx-legend">
                 <span><i class="dot dot-unseen"></i> Chưa làm</span>
                 <span><i class="dot dot-correct"></i> Đúng</span>
@@ -312,6 +331,7 @@
                 <button class="pill-btn" data-filter="all">Xem tất cả 50 câu</button>
               </div>
               <div class="result-btns">
+                <button id="btn-ai-diag-exam" class="btn-ai" type="button">📊 AI Chẩn đoán điểm yếu</button>
                 <button id="btn-exam-change-mode" class="btn-secondary">Đổi chế độ thi</button>
                 <button id="btn-retake-exam" class="btn-primary">🔄 Thi đề mới</button>
               </div>
@@ -338,6 +358,82 @@
         <span><i class="dot dot-wrong"></i> Sai</span>
       </div>
       <div id="gplx-grid-mobile" class="gplx-grid gplx-grid-mobile"></div>
+    </div>
+  </div>
+
+  <!-- GEMINI AI CONFIG MODAL -->
+  <div id="ai-config-backdrop" class="modal-backdrop" hidden>
+    <div id="ai-config-modal" class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="ai-config-title">
+      <div class="modal-head">
+        <h3 id="ai-config-title">🤖 Cấu hình Gemini AI</h3>
+        <button id="btn-close-ai-config" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted-text" style="margin-top: 0;">
+          API Key chỉ lưu cục bộ trên trình duyệt (<code>localStorage</code>) và gọi trực tiếp Google Gemini API.
+        </p>
+
+        <div class="form-field">
+          <label for="ai-api-key" class="form-label">Gemini API Key</label>
+          <div class="input-action-row">
+            <input type="password" id="ai-api-key" class="form-input" placeholder="AIza..." autocomplete="off"
+              spellcheck="false">
+            <button id="btn-ai-toggle-key" class="btn-secondary" type="button" title="Hiện/Ẩn API Key"
+              aria-label="Hiện/Ẩn API Key">👁️</button>
+          </div>
+        </div>
+
+        <div class="form-actions-row">
+          <button id="btn-ai-test-models" class="btn-primary" type="button">🔍 Kiểm tra Key &amp; Tải Model</button>
+        </div>
+
+        <div id="ai-config-status" class="ai-status-box" hidden></div>
+
+        <div class="form-field">
+          <label for="ai-primary-model" class="form-label">Model chính (ưu tiên Flash / Hydrogen mới nhất)</label>
+          <select id="ai-primary-model" class="form-select">
+            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="ai-fallback-model" class="form-label">Model dự phòng (tự chuyển khi gặp lỗi 503 / 429)</label>
+          <select id="ai-fallback-model" class="form-select">
+            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-ai-config-done" class="btn-secondary" type="button">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI WEAKNESS DIAGNOSIS MODAL -->
+  <div id="ai-diag-backdrop" class="modal-backdrop" hidden>
+    <div id="ai-diag-modal" class="modal-panel modal-panel-lg" role="dialog" aria-modal="true"
+      aria-labelledby="ai-diag-title">
+      <div class="modal-head">
+        <div>
+          <h3 id="ai-diag-title">📊 AI Chẩn đoán điểm yếu</h3>
+          <div id="ai-diag-meta" class="muted-small"></div>
+        </div>
+        <button id="btn-close-ai-diag" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body modal-body-scroll">
+        <div id="ai-diag-status" class="ai-status-box" hidden></div>
+        <div id="ai-diag-content" class="ai-md-body"></div>
+      </div>
+      <div class="modal-foot modal-foot-between">
+        <div class="modal-foot-group">
+          <button id="btn-ai-diag-history" class="btn-ghost" type="button" hidden>🕘 Xem lại lần trước</button>
+          <button id="btn-ai-diag-open-config" class="btn-ghost" type="button">⚙️ Cài đặt API</button>
+        </div>
+        <div class="modal-foot-group">
+          <button id="btn-ai-diag-copy" class="btn-secondary" type="button" disabled>📋 Copy</button>
+          <button id="btn-ai-diag-rerun" class="btn-primary" type="button">🔄 Phân tích lại</button>
+        </div>
+      </div>
     </div>
   </div>
 

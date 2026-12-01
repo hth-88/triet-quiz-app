@@ -4,6 +4,31 @@
   const STORAGE_KEY = "triet_mln_progress_v1";
   const LAST_POS_KEY = "triet_mln_last_pos_v1";
   const THEME_KEY = "triet_mln_theme_v1";
+  const AI_CONFIG_KEY = "triet_mln_ai_config_v1";
+  const AI_DIAG_CACHE_KEY = "triet_mln_ai_diag_v1";
+
+  const AI_EXCLUDED_MODEL_KEYWORDS = [
+    "tts",
+    "image",
+    "embedding",
+    "audio",
+    "live",
+    "robotics",
+    "computer-use",
+    "deep-research",
+  ];
+  const AI_PRIMARY_PRIORITY = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash",
+    "gemini-2.5-flash",
+  ];
+  const AI_FALLBACK_PRIORITY = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-2.5-flash-lite",
+  ];
 
   const state = {
     questions: [],
@@ -37,6 +62,20 @@
     examSecondsLeft: 40 * 60,
     examTimerId: null,
     examReviewFilter: "wrong",
+
+    // Phase 3: Gemini AI state
+    aiConfig: {
+      apiKey: "",
+      models: [],
+      primaryModel: "",
+      fallbackModel: "",
+    },
+    aiLastDiag: null,
+    aiDiagSource: "study",
+    aiDiagRawText: "",
+    aiDiagRunning: false,
+    askDeeperCache: new Map(), // qid -> { text, modelUsed }
+    askDeeperOpenQid: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -420,6 +459,7 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderAskDeeperState(question.id);
     } else if (card) {
       $("study-explain-title").textContent = card.title;
       $("study-explain-body").textContent = card.summary;
@@ -433,6 +473,7 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderAskDeeperState(question.id);
     } else {
       explainBox.hidden = true;
     }
@@ -966,11 +1007,762 @@
     if (state.activeTab === "speed") renderSpeedList();
   }
 
+  // ---------------- PHASE 3: GEMINI AI CONFIG & SMART CALLER ----------------
+  function loadAiConfig() {
+    try {
+      const raw = localStorage.getItem(AI_CONFIG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          state.aiConfig = {
+            apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
+            models: Array.isArray(parsed.models) ? parsed.models.filter((m) => typeof m === "string") : [],
+            primaryModel: typeof parsed.primaryModel === "string" ? parsed.primaryModel : "",
+            fallbackModel: typeof parsed.fallbackModel === "string" ? parsed.fallbackModel : "",
+          };
+        }
+      }
+    } catch {
+      state.aiConfig = { apiKey: "", models: [], primaryModel: "", fallbackModel: "" };
+    }
+
+    try {
+      const rawDiag = localStorage.getItem(AI_DIAG_CACHE_KEY);
+      if (rawDiag) {
+        const parsedDiag = JSON.parse(rawDiag);
+        if (parsedDiag && typeof parsedDiag.text === "string" && parsedDiag.text.trim()) {
+          state.aiLastDiag = parsedDiag;
+        }
+      }
+    } catch {
+      state.aiLastDiag = null;
+    }
+  }
+
+  function saveAiConfig() {
+    try {
+      localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(state.aiConfig));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function saveAiLastDiag(entry) {
+    state.aiLastDiag = entry;
+    try {
+      localStorage.setItem(AI_DIAG_CACHE_KEY, JSON.stringify(entry));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function setStatusBox(elId, message, type) {
+    const el = $(elId);
+    if (!message) {
+      el.hidden = true;
+      el.textContent = "";
+      el.className = "ai-status-box";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = message;
+    el.className = `ai-status-box ai-status-${type || "info"}`;
+  }
+
+  function filterTextModels(rawModels) {
+    const seen = new Set();
+    const out = [];
+    for (const m of rawModels) {
+      if (!m || typeof m !== "object") continue;
+      const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      if (!methods.includes("generateContent")) continue;
+
+      const rawName = String(m.name || "").trim();
+      const id = rawName.startsWith("models/") ? rawName.slice(7) : rawName;
+      const lower = id.toLowerCase();
+
+      if (!lower.startsWith("gemini-") && !lower.startsWith("gemma-")) continue;
+      if (AI_EXCLUDED_MODEL_KEYWORDS.some((kw) => lower.includes(kw))) continue;
+
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
+  function pickPreferredPrimaryModel(models) {
+    if (!models.length) return "";
+    for (const target of AI_PRIMARY_PRIORITY) {
+      const exact = models.find((id) => id.toLowerCase() === target);
+      if (exact) return exact;
+    }
+    for (const target of AI_PRIMARY_PRIORITY) {
+      const pref = models.find((id) => {
+        const lower = id.toLowerCase();
+        return lower.startsWith(target) && !lower.includes("lite");
+      });
+      if (pref) return pref;
+    }
+    const anyFlash = models.find((id) => {
+      const lower = id.toLowerCase();
+      return lower.includes("flash") && !lower.includes("lite");
+    });
+    return anyFlash || models[0];
+  }
+
+  function pickPreferredFallbackModel(models, primaryModel) {
+    if (!models.length) return "";
+    for (const target of AI_FALLBACK_PRIORITY) {
+      const exact = models.find((id) => id.toLowerCase() === target);
+      if (exact) return exact;
+    }
+    for (const target of AI_FALLBACK_PRIORITY) {
+      const pref = models.find((id) => id.toLowerCase().startsWith(target));
+      if (pref) return pref;
+    }
+    const anyLite = models.find((id) => id.toLowerCase().includes("flash-lite"));
+    if (anyLite) return anyLite;
+    const other = models.find((id) => id !== primaryModel);
+    return other || models[0];
+  }
+
+  function renderAiModelSelects() {
+    const primarySel = $("ai-primary-model");
+    const fallbackSel = $("ai-fallback-model");
+    const models = state.aiConfig.models || [];
+
+    if (!models.length) {
+      const emptyOpt = `<option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>`;
+      primarySel.innerHTML = emptyOpt;
+      fallbackSel.innerHTML = emptyOpt;
+      return;
+    }
+
+    const optsHtml = models
+      .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
+      .join("");
+    primarySel.innerHTML = optsHtml;
+    fallbackSel.innerHTML = optsHtml;
+
+    if (state.aiConfig.primaryModel && models.includes(state.aiConfig.primaryModel)) {
+      primarySel.value = state.aiConfig.primaryModel;
+    }
+    if (state.aiConfig.fallbackModel && models.includes(state.aiConfig.fallbackModel)) {
+      fallbackSel.value = state.aiConfig.fallbackModel;
+    }
+  }
+
+  function openAiConfigModal() {
+    closeDataMenu();
+    $("ai-api-key").value = state.aiConfig.apiKey || "";
+    $("ai-api-key").type = "password";
+    $("btn-ai-toggle-key").textContent = "👁️";
+    renderAiModelSelects();
+    setStatusBox("ai-config-status", "", "info");
+    $("ai-config-backdrop").hidden = false;
+    $("ai-api-key").focus();
+  }
+
+  function closeAiConfigModal() {
+    $("ai-config-backdrop").hidden = true;
+  }
+
+  async function testKeyAndLoadModels() {
+    const apiKey = $("ai-api-key").value.trim();
+    state.aiConfig.apiKey = apiKey;
+    saveAiConfig();
+
+    if (!apiKey) {
+      setStatusBox("ai-config-status", "✗ Vui lòng nhập Gemini API Key trước khi kiểm tra.", "err");
+      return;
+    }
+
+    const btn = $("btn-ai-test-models");
+    btn.disabled = true;
+    setStatusBox("ai-config-status", "⏳ Đang kiểm tra API Key và tải danh sách model...", "info");
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
+      const res = await fetch(url);
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok) {
+        const errMsg = data?.error?.message || res.statusText || "Không thể kết nối API";
+        setStatusBox("ai-config-status", `✗ HTTP ${res.status}: ${errMsg}`, "err");
+        return;
+      }
+
+      const validModels = filterTextModels(data?.models || []);
+      if (!validModels.length) {
+        setStatusBox(
+          "ai-config-status",
+          "✗ Kết nối thành công nhưng không tìm thấy model tạo văn bản (generateContent) phù hợp.",
+          "err"
+        );
+        return;
+      }
+
+      state.aiConfig.models = validModels;
+      if (!state.aiConfig.primaryModel || !validModels.includes(state.aiConfig.primaryModel)) {
+        state.aiConfig.primaryModel = pickPreferredPrimaryModel(validModels);
+      }
+      if (!state.aiConfig.fallbackModel || !validModels.includes(state.aiConfig.fallbackModel)) {
+        state.aiConfig.fallbackModel = pickPreferredFallbackModel(validModels, state.aiConfig.primaryModel);
+      }
+
+      saveAiConfig();
+      renderAiModelSelects();
+      setStatusBox(
+        "ai-config-status",
+        `✓ Kết nối thành công! Đã tải ${validModels.length} model hợp lệ.`,
+        "ok"
+      );
+    } catch (err) {
+      setStatusBox(
+        "ai-config-status",
+        `✗ Lỗi mạng khi kiểm tra API Key: ${err?.message || "Không thể gửi yêu cầu"}`,
+        "err"
+      );
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function invokeGeminiModel(apiKey, modelId, promptText) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.4,
+        },
+      }),
+    });
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok) {
+      const errMsg = data?.error?.message || res.statusText || "Lỗi không xác định";
+      return { ok: false, status: res.status, message: errMsg };
+    }
+
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const text = parts
+      .map((p) => (typeof p?.text === "string" ? p.text : ""))
+      .join("")
+      .trim();
+
+    if (!text) {
+      const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "EMPTY";
+      return {
+        ok: false,
+        status: res.status,
+        message: `Model không trả về nội dung văn bản (lý do: ${reason}).`,
+      };
+    }
+
+    return { ok: true, text, modelUsed: modelId };
+  }
+
+  async function callGeminiWithFallback(promptText, onStatus) {
+    const apiKey = (state.aiConfig.apiKey || "").trim();
+    const primaryModel = (state.aiConfig.primaryModel || state.aiConfig.models?.[0] || "").trim();
+    const fallbackModel = (state.aiConfig.fallbackModel || "").trim();
+
+    if (!apiKey) {
+      throw new Error("Chưa nhập Gemini API Key. Hãy mở 💾 Dữ liệu → 🤖 Cấu hình Gemini AI để thiết lập.");
+    }
+    if (!primaryModel) {
+      throw new Error("Chưa chọn Model AI. Hãy bấm '🔍 Kiểm tra Key & Tải Model' trong mục Cấu hình Gemini AI.");
+    }
+
+    const first = await invokeGeminiModel(apiKey, primaryModel, promptText);
+    if (first.ok) {
+      return { text: first.text, modelUsed: primaryModel, usedFallback: false };
+    }
+
+    if (first.status === 503 || first.status === 429) {
+      const retryModel = fallbackModel || primaryModel;
+      if (typeof onStatus === "function") {
+        onStatus(
+          `⚠️ Model chính (${primaryModel}) gặp HTTP ${first.status}. Đang đợi 1.5 giây và chuyển sang model dự phòng (${retryModel})...`,
+          "warn"
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      const second = await invokeGeminiModel(apiKey, retryModel, promptText);
+      if (second.ok) {
+        return { text: second.text, modelUsed: retryModel, usedFallback: true };
+      }
+      throw new Error(`HTTP ${second.status}: ${second.message}`);
+    }
+
+    throw new Error(`HTTP ${first.status}: ${first.message}`);
+  }
+
+  // ---------------- SAFE BASIC MARKDOWN RENDERER ----------------
+  function formatInlineMarkdown(escapedLine) {
+    return escapedLine
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  }
+
+  function renderBasicMarkdown(rawText) {
+    const safe = escapeHtml(String(rawText || "").replace(/\r\n/g, "\n"));
+    const lines = safe.split("\n");
+    const html = [];
+    let listType = null; // 'ul' | 'ol' | null
+    let paraLines = [];
+
+    const flushPara = () => {
+      if (paraLines.length) {
+        html.push(`<p>${paraLines.map(formatInlineMarkdown).join("<br>")}</p>`);
+        paraLines = [];
+      }
+    };
+
+    const closeList = () => {
+      if (listType) {
+        html.push(`</${listType}>`);
+        listType = null;
+      }
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        flushPara();
+        closeList();
+        continue;
+      }
+
+      const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        flushPara();
+        closeList();
+        const level = Math.min(hMatch[1].length + 1, 4);
+        html.push(`<h${level}>${formatInlineMarkdown(hMatch[2])}</h${level}>`);
+        continue;
+      }
+
+      const ulMatch = line.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        flushPara();
+        if (listType !== "ul") {
+          closeList();
+          html.push("<ul>");
+          listType = "ul";
+        }
+        html.push(`<li>${formatInlineMarkdown(ulMatch[1])}</li>`);
+        continue;
+      }
+
+      const olMatch = line.match(/^\d+\.\s+(.+)$/);
+      if (olMatch) {
+        flushPara();
+        if (listType !== "ol") {
+          closeList();
+          html.push("<ol>");
+          listType = "ol";
+        }
+        html.push(`<li>${formatInlineMarkdown(olMatch[1])}</li>`);
+        continue;
+      }
+
+      closeList();
+      paraLines.push(line);
+    }
+
+    flushPara();
+    closeList();
+    return html.join("");
+  }
+
+  // ---------------- FEATURE 3: AI WEAKNESS DIAGNOSIS ----------------
+  function buildDiagnosisData(source) {
+    const chStats = {
+      1: { total: 0, done: 0, correct: 0, wrong: 0 },
+      2: { total: 0, done: 0, correct: 0, wrong: 0 },
+      3: { total: 0, done: 0, correct: 0, wrong: 0 },
+    };
+
+    for (const q of state.questions) {
+      const bucket = chStats[q.chapter];
+      if (!bucket) continue;
+      bucket.total++;
+      const st = getStatus(q.id);
+      if (st === "correct") {
+        bucket.done++;
+        bucket.correct++;
+      } else if (st === "wrong") {
+        bucket.done++;
+        bucket.wrong++;
+      }
+    }
+
+    let weakQuestions = [];
+    let sourceLabel = "Toàn bộ tiến độ ôn tập";
+
+    if (source === "exam") {
+      sourceLabel = `Bài thi thử vừa nộp (${getExamModeLabel(state.examMode)})`;
+      weakQuestions = state.examItems
+        .map((it) => state.questionsById.get(it.qid))
+        .filter((q, idx) => q && state.examItems[idx].selectedKey !== q.answer)
+        .slice(0, 20);
+    } else {
+      const candidates = state.questions.filter((q) => {
+        const p = state.progress[q.id];
+        return p && (p.status === "wrong" || (p.wrongCount || 0) > 0);
+      });
+      candidates.sort((a, b) => {
+        const pa = state.progress[a.id];
+        const pb = state.progress[b.id];
+        const wa = pa?.status === "wrong" ? 1 : 0;
+        const wb = pb?.status === "wrong" ? 1 : 0;
+        if (wb !== wa) return wb - wa;
+        const wcDiff = (pb?.wrongCount || 0) - (pa?.wrongCount || 0);
+        if (wcDiff !== 0) return wcDiff;
+        if (a.chapter !== b.chapter) return a.chapter - b.chapter;
+        return a.number - b.number;
+      });
+      weakQuestions = candidates.slice(0, 20);
+    }
+
+    const chapterSummary = [1, 2, 3]
+      .map((ch) => {
+        const s = chStats[ch];
+        return `- Chương ${ch}: Đã làm ${s.done}/${s.total} | Đúng ${s.correct} | Sai ${s.wrong}`;
+      })
+      .join("\n");
+
+    const compactQuestions = weakQuestions
+      .map((q) => `- [${q.id}] ${q.question} | Đáp án đúng: ${q.answer}. ${q.options[q.answer]}`)
+      .join("\n");
+
+    return { chapterSummary, weakQuestions, compactQuestions, sourceLabel };
+  }
+
+  function buildDiagnosisPrompt(data) {
+    return [
+      "Bạn là giảng viên Triết học Mác - Lênin đang hướng dẫn sinh viên ôn thi cuối kỳ cấp tốc.",
+      `Nguồn dữ liệu phân tích: ${data.sourceLabel}.`,
+      "",
+      "Thống kê tiến độ hiện tại theo từng chương:",
+      data.chapterSummary,
+      "",
+      `Danh sách ${data.weakQuestions.length} câu yếu / sai tiêu biểu nhất:`,
+      data.compactQuestions,
+      "",
+      "Hãy trả lời ngắn gọn, súc tích bằng tiếng Việt theo ĐÚNG 3 phần sau (dùng tiêu đề Markdown ##):",
+      "## 1. Lỗ hổng lớn nhất",
+      "- Gom các câu sai trên thành 2–3 nhóm kiến thức trọng tâm sinh viên đang hay mất điểm.",
+      "## 2. Phân biệt nhanh các cặp hay nhầm",
+      "- Chỉ rõ bẫy từ khóa giữa các khái niệm liên quan đến các câu sai đó (dạng gạch đầu dòng súc tích).",
+      "## 3. Kế hoạch ôn vá ngay",
+      "- Gợi ý đúng 3 bước cụ thể sinh viên nên làm tiếp ngay trên web này (ôn chương nào trước, bật bộ lọc nào, làm đề nào).",
+    ].join("\n");
+  }
+
+  function formatTimestampVi(isoStr) {
+    try {
+      const d = new Date(isoStr);
+      return d.toLocaleString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function updateDiagHistoryButton() {
+    $("btn-ai-diag-history").hidden = !state.aiLastDiag;
+  }
+
+  function closeAiDiagModal() {
+    $("ai-diag-backdrop").hidden = true;
+  }
+
+  function renderDiagnosisEntry(entry, fromCache) {
+    state.aiDiagRawText = entry.text;
+    $("ai-diag-content").innerHTML = renderBasicMarkdown(entry.text);
+    const timeStr = entry.createdAt ? ` • ${formatTimestampVi(entry.createdAt)}` : "";
+    const tag = fromCache ? " (Đã lưu cục bộ)" : "";
+    $("ai-diag-meta").textContent = `${entry.sourceLabel || "Chẩn đoán"} • Model: ${entry.modelUsed || "Gemini"}${timeStr}${tag}`;
+    $("btn-ai-diag-copy").disabled = false;
+    updateDiagHistoryButton();
+  }
+
+  async function runAiDiagnosis(source, forceRerun = false) {
+    state.aiDiagSource = source || state.aiDiagSource || "study";
+    $("ai-diag-backdrop").hidden = false;
+    updateDiagHistoryButton();
+
+    if (state.aiDiagRunning) return;
+
+    const data = buildDiagnosisData(state.aiDiagSource);
+    $("ai-diag-meta").textContent = data.sourceLabel;
+
+    if (!data.weakQuestions.length) {
+      state.aiDiagRawText = "";
+      $("btn-ai-diag-copy").disabled = true;
+      setStatusBox(
+        "ai-diag-status",
+        "Bạn chưa có câu sai nào để phân tích, hãy làm thêm bài rồi quay lại nhé!",
+        "info"
+      );
+      $("ai-diag-content").innerHTML = "";
+      return;
+    }
+
+    if (
+      !forceRerun &&
+      state.aiDiagSource === "study" &&
+      state.aiLastDiag &&
+      state.aiLastDiag.sourceLabel === data.sourceLabel &&
+      state.aiLastDiag.wrongCount === data.weakQuestions.length
+    ) {
+      setStatusBox(
+        "ai-diag-status",
+        "🕘 Hiển thị lại lần phân tích gần nhất (số câu sai chưa thay đổi, không tốn thêm request). Bấm '🔄 Phân tích lại' để tạo bản mới.",
+        "info"
+      );
+      renderDiagnosisEntry(state.aiLastDiag, true);
+      return;
+    }
+
+    if (!state.aiConfig.apiKey || !state.aiConfig.primaryModel) {
+      state.aiDiagRawText = "";
+      $("btn-ai-diag-copy").disabled = true;
+      setStatusBox(
+        "ai-diag-status",
+        "Chưa cấu hình Gemini API Key hoặc chưa tải danh sách Model. Bấm '⚙️ Cài đặt API' bên dưới để thiết lập nhanh.",
+        "warn"
+      );
+      $("ai-diag-content").innerHTML = "";
+      return;
+    }
+
+    state.aiDiagRunning = true;
+    $("btn-ai-diag-rerun").disabled = true;
+    $("btn-ai-diag-copy").disabled = true;
+    $("ai-diag-content").innerHTML = "";
+    setStatusBox(
+      "ai-diag-status",
+      `⏳ Đang gửi ${data.weakQuestions.length} câu yếu nhất lên ${state.aiConfig.primaryModel} để chẩn đoán...`,
+      "info"
+    );
+
+    try {
+      const prompt = buildDiagnosisPrompt(data);
+      const res = await callGeminiWithFallback(prompt, (msg, level) => {
+        setStatusBox("ai-diag-status", msg, level || "warn");
+      });
+
+      const entry = {
+        text: res.text,
+        modelUsed: res.modelUsed,
+        createdAt: new Date().toISOString(),
+        sourceLabel: data.sourceLabel,
+        wrongCount: data.weakQuestions.length,
+      };
+      saveAiLastDiag(entry);
+      renderDiagnosisEntry(entry, false);
+
+      if (res.usedFallback) {
+        setStatusBox(
+          "ai-diag-status",
+          `✓ Hoàn tất bằng model dự phòng (${res.modelUsed}). Kết quả đã được lưu tự động.`,
+          "ok"
+        );
+      } else {
+        setStatusBox("ai-diag-status", "", "info");
+      }
+    } catch (err) {
+      setStatusBox("ai-diag-status", `✗ ${err?.message || "Lỗi gọi Gemini API"}`, "err");
+    } finally {
+      state.aiDiagRunning = false;
+      $("btn-ai-diag-rerun").disabled = false;
+    }
+  }
+
+  function showLastAiDiagnosis() {
+    if (!state.aiLastDiag) return;
+    setStatusBox("ai-diag-status", "🕘 Đang hiển thị kết quả phân tích gần nhất (không tốn thêm request).", "info");
+    renderDiagnosisEntry(state.aiLastDiag, true);
+  }
+
+  async function copyAiDiagnosis() {
+    if (!state.aiDiagRawText) return;
+    const btn = $("btn-ai-diag-copy");
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(state.aiDiagRawText);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = state.aiDiagRawText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      const prev = btn.textContent;
+      btn.textContent = "✓ Đã copy!";
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1500);
+    } catch {
+      setStatusBox("ai-diag-status", "Không thể copy tự động, bạn có thể bôi đen nội dung để copy.", "warn");
+    }
+  }
+
+  // ---------------- FEATURE 4: ASK DEEPER (STUDY EXPLANATION) ----------------
+  function renderAskDeeperState(qid) {
+    const deepBox = $("study-ai-deep-box");
+    const btn = $("btn-ai-ask-deeper");
+    const cached = state.askDeeperCache.get(qid);
+
+    btn.disabled = false;
+    if (state.askDeeperOpenQid === qid && cached) {
+      deepBox.hidden = false;
+      $("study-ai-deep-meta").textContent = `Model: ${cached.modelUsed}`;
+      $("study-ai-deep-status").hidden = true;
+      $("study-ai-deep-content").innerHTML = renderBasicMarkdown(cached.text);
+      btn.textContent = "🙈 Ẩn giải thích sâu";
+    } else {
+      deepBox.hidden = true;
+      $("study-ai-deep-status").hidden = true;
+      $("study-ai-deep-content").innerHTML = "";
+      btn.textContent = cached ? "🤖 Hỏi sâu hơn (đã lưu)" : "🤖 Hỏi sâu hơn";
+    }
+  }
+
+  async function handleAskDeeper() {
+    const item = state.studyQueue[state.studyIndex];
+    if (!item || item.selectedKey === null) return;
+    const q = state.questionsById.get(item.qid);
+    if (!q) return;
+
+    const deepBox = $("study-ai-deep-box");
+    const statusEl = $("study-ai-deep-status");
+    const contentEl = $("study-ai-deep-content");
+    const metaEl = $("study-ai-deep-meta");
+    const btn = $("btn-ai-ask-deeper");
+
+    // Toggle hide if currently open for this question
+    if (state.askDeeperOpenQid === q.id && !deepBox.hidden) {
+      state.askDeeperOpenQid = null;
+      renderAskDeeperState(q.id);
+      return;
+    }
+
+    // Serve from session Map cache immediately
+    const cached = state.askDeeperCache.get(q.id);
+    if (cached) {
+      state.askDeeperOpenQid = q.id;
+      renderAskDeeperState(q.id);
+      return;
+    }
+
+    deepBox.hidden = false;
+    contentEl.innerHTML = "";
+    metaEl.textContent = "";
+
+    if (!state.aiConfig.apiKey || !state.aiConfig.primaryModel) {
+      statusEl.hidden = false;
+      statusEl.className = "ai-inline-status ai-status-warn";
+      statusEl.textContent =
+        "Chưa cấu hình Gemini API Key. Hãy mở 💾 Dữ liệu → 🤖 Cấu hình Gemini AI để thiết lập.";
+      return;
+    }
+
+    const qid = q.id;
+    btn.disabled = true;
+    btn.textContent = "⏳ Đang hỏi AI...";
+    statusEl.hidden = false;
+    statusEl.className = "ai-inline-status ai-status-info";
+    statusEl.textContent = `⏳ Đang phân tích câu ${q.number} bằng ${state.aiConfig.primaryModel}...`;
+
+    const optionsText = Object.entries(q.options)
+      .map(([k, v]) => `${k}. ${v}`)
+      .join("\n");
+
+    const prompt = [
+      "Bạn là giảng viên Triết học Mác - Lênin. Hãy giải thích ngắn gọn, dễ hiểu câu trắc nghiệm sau bằng tiếng Việt:",
+      `Câu hỏi: ${q.question}`,
+      optionsText,
+      `Đáp án đúng: ${q.answer}. ${q.options[q.answer]}`,
+      "",
+      "Yêu cầu trình bày ngắn gọn gồm đúng 2 ý:",
+      "1. **Ví dụ đời thường dễ hiểu** minh họa cho bản chất đáp án đúng.",
+      "2. **Vì sao các đáp án nhiễu còn lại bị sai** (mỗi đáp án nhiễu 1 gạch đầu dòng rất ngắn).",
+    ].join("\n");
+
+    try {
+      const res = await callGeminiWithFallback(prompt, (msg) => {
+        const cur = state.studyQueue[state.studyIndex];
+        if (cur && cur.qid === qid) {
+          statusEl.hidden = false;
+          statusEl.className = "ai-inline-status ai-status-warn";
+          statusEl.textContent = msg;
+        }
+      });
+
+      state.askDeeperCache.set(qid, { text: res.text, modelUsed: res.modelUsed });
+
+      const cur = state.studyQueue[state.studyIndex];
+      if (cur && cur.qid === qid) {
+        state.askDeeperOpenQid = qid;
+        renderAskDeeperState(qid);
+      }
+    } catch (err) {
+      const cur = state.studyQueue[state.studyIndex];
+      if (cur && cur.qid === qid) {
+        statusEl.hidden = false;
+        statusEl.className = "ai-inline-status ai-status-err";
+        statusEl.textContent = `✗ ${err?.message || "Lỗi gọi Gemini API"}`;
+        btn.disabled = false;
+        btn.textContent = "🤖 Thử hỏi lại";
+      }
+    }
+  }
+
+  function isAnyModalOpen() {
+    return (
+      !$("ai-config-backdrop").hidden ||
+      !$("ai-diag-backdrop").hidden ||
+      !$("map-drawer-backdrop").hidden
+    );
+  }
+
   // ---------------- KEYBOARD CONTROLS ----------------
   function handleKeydown(e) {
     if (e.key === "Escape") {
       closeDataMenu();
       closeMobileMap();
+      closeAiConfigModal();
+      closeAiDiagModal();
       return;
     }
 
@@ -979,6 +1771,7 @@
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isAnyModalOpen()) return;
 
     const key = e.key.toLowerCase();
 
@@ -1235,6 +2028,52 @@
       renderExamReviewList();
     });
 
+    // Phase 3: Gemini AI Config Modal
+    $("btn-open-ai-config").addEventListener("click", openAiConfigModal);
+    $("btn-close-ai-config").addEventListener("click", closeAiConfigModal);
+    $("btn-ai-config-done").addEventListener("click", closeAiConfigModal);
+    $("ai-config-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("ai-config-backdrop")) closeAiConfigModal();
+    });
+    $("ai-api-key").addEventListener("input", (e) => {
+      state.aiConfig.apiKey = e.target.value.trim();
+      saveAiConfig();
+    });
+    $("btn-ai-toggle-key").addEventListener("click", () => {
+      const inp = $("ai-api-key");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("btn-ai-toggle-key").textContent = show ? "🙈" : "👁️";
+    });
+    $("btn-ai-test-models").addEventListener("click", testKeyAndLoadModels);
+    $("ai-primary-model").addEventListener("change", (e) => {
+      state.aiConfig.primaryModel = e.target.value;
+      saveAiConfig();
+    });
+    $("ai-fallback-model").addEventListener("change", (e) => {
+      state.aiConfig.fallbackModel = e.target.value;
+      saveAiConfig();
+    });
+
+    // Phase 3: AI Weakness Diagnosis Modal
+    $("btn-ai-diag-study").addEventListener("click", () => runAiDiagnosis("study"));
+    $("btn-ai-diag-mobile").addEventListener("click", () => runAiDiagnosis("study"));
+    $("btn-ai-diag-exam").addEventListener("click", () => runAiDiagnosis("exam"));
+    $("btn-close-ai-diag").addEventListener("click", closeAiDiagModal);
+    $("ai-diag-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("ai-diag-backdrop")) closeAiDiagModal();
+    });
+    $("btn-ai-diag-history").addEventListener("click", showLastAiDiagnosis);
+    $("btn-ai-diag-open-config").addEventListener("click", () => {
+      closeAiDiagModal();
+      openAiConfigModal();
+    });
+    $("btn-ai-diag-copy").addEventListener("click", copyAiDiagnosis);
+    $("btn-ai-diag-rerun").addEventListener("click", () => runAiDiagnosis(state.aiDiagSource, true));
+
+    // Phase 3: Ask Deeper in Study Explanation Box
+    $("btn-ai-ask-deeper").addEventListener("click", handleAskDeeper);
+
     // Global keyboard shortcuts
     document.addEventListener("keydown", handleKeydown);
   }
@@ -1243,6 +2082,7 @@
   async function init() {
     initTheme();
     loadProgress();
+    loadAiConfig();
     bindEvents();
 
     try {

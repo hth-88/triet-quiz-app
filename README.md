@@ -12,6 +12,7 @@ Web ôn trắc nghiệm cuối kỳ môn Triết học Mác - Lênin cho sinh vi
 - **Gợi ý & Giải thích:** Bấm `Gợi ý (H)` nếu muốn xem gợi ý trước mà không lộ đáp án; chọn xong sẽ hiện giải thích ngắn kèm từ khóa chốt nhanh.
 - **Chế độ Nhồi nhanh:** Ẩn 3 đáp án nhiễu, chỉ hiện câu hỏi + đáp án đúng + mẹo nhớ, có ô tìm kiếm nhanh theo từ khóa.
 - **Thi thử 50 câu (40 phút):** Chọn thi full 3 chương (tỉ lệ 16 - 15 - 19) hoặc thi riêng từng chương, nộp bài chấm điểm thang 10 và xem lại chi tiết câu sai.
+- **Trợ lý AI Gemini (tùy chọn, chạy theo yêu cầu):** Vào `💾 Dữ liệu → 🤖 Cấu hình Gemini AI` để nhập API Key (lưu cục bộ trên trình duyệt) và tải danh sách model tự động (kèm model dự phòng chống lỗi 503/429). Dùng nút **📊 AI Chẩn đoán điểm yếu** (ở Tab Ôn tập hoặc sau khi nộp Thi thử) để tổng hợp lỗ hổng kiến thức, và nút **🤖 Hỏi sâu hơn** trong hộp giải thích để xem ví dụ đời thường + phân tích đáp án nhiễu.
 - **Lưu tiến độ:** Tự lưu trên trình duyệt, có Dark/Light mode và xuất/nhập file JSON nếu muốn chuyển máy.
 
 ## Phím tắt
