@@ -1424,6 +1424,16 @@ kbd {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.form-actions-between {
+  justify-content: space-between;
+}
+
+.ai-advanced-toggle {
+  font-size: 0.82rem;
+  color: var(--text-muted);
 }
 
 .ai-status-box {

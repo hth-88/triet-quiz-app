@@ -6,8 +6,9 @@
   const THEME_KEY = "triet_mln_theme_v1";
   const AI_CONFIG_KEY = "triet_mln_ai_config_v1";
   const AI_DIAG_CACHE_KEY = "triet_mln_ai_diag_v1";
+  const AI_USAGE_KEY = "triet_mln_ai_usage_v1";
 
-  const AI_EXCLUDED_MODEL_KEYWORDS = [
+  const AI_NON_TEXT_KEYWORDS = [
     "tts",
     "image",
     "embedding",
@@ -17,18 +18,30 @@
     "computer-use",
     "deep-research",
   ];
-  const AI_PRIMARY_PRIORITY = [
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
-    "gemini-3-flash",
-    "gemini-2.5-flash",
+  const AI_ZERO_QUOTA_KEYWORDS = [
+    "pro",
+    "neon",
+    "carbon",
+    "argon",
+    "2.0-flash",
+    ...AI_NON_TEXT_KEYWORDS,
   ];
-  const AI_FALLBACK_PRIORITY = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-2.5-flash-lite",
+  const AI_FREE_TIER_MODELS = [
+    { key: "gemini-3.5-flash-lite", label: "⭐ Khuyên dùng • 15 RPM | 500/ngày" },
+    { key: "gemini-3.1-flash-lite", label: "Dự phòng • 15 RPM | 500/ngày" },
+    { key: "gemini-4-hydrogen", label: "Suy luận cao • 5 RPM | 20/ngày" },
+    { key: "gemini-3.8-flash", label: "Thông minh • 5 RPM | 20/ngày" },
+    { key: "gemini-3.6-flash", label: "5 RPM | 20/ngày" },
+    { key: "gemini-3-flash", label: "5 RPM | 20/ngày" },
+    { key: "gemini-2.5-flash", label: "5 RPM | 20/ngày" },
+    { key: "gemini-2.5-flash-lite", label: "10 RPM | 20/ngày" },
+    { key: "gemma-4-31b", label: "Siêu trâu • 30 RPM | 14.4K/ngày" },
+    { key: "gemma-4-26b", label: "Siêu trâu • 30 RPM | 14.4K/ngày" },
   ];
+  const AI_FREE_TIER_MATCH_ORDER = AI_FREE_TIER_MODELS.map((entry, idx) => ({
+    ...entry,
+    priority: idx,
+  })).sort((a, b) => b.key.length - a.key.length);
 
   const state = {
     questions: [],
@@ -66,10 +79,13 @@
     // Phase 3: Gemini AI state
     aiConfig: {
       apiKey: "",
-      models: [],
+      models: [], // Free Tier filtered models
+      extraModels: [], // Non-free text models (advanced toggle)
+      showAllModels: false,
       primaryModel: "",
       fallbackModel: "",
     },
+    aiDailyUsage: { date: "", count: 0 },
     aiLastDiag: null,
     aiDiagSource: "study",
     aiDiagRawText: "",
@@ -1008,6 +1024,62 @@
   }
 
   // ---------------- PHASE 3: GEMINI AI CONFIG & SMART CALLER ----------------
+  function getTodayDateKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function loadAiDailyUsage() {
+    const today = getTodayDateKey();
+    let count = 0;
+    try {
+      const raw = localStorage.getItem(AI_USAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.date === today && Number.isFinite(Number(parsed.count))) {
+          count = Math.max(0, Math.floor(Number(parsed.count)));
+        }
+      }
+    } catch {
+      count = 0;
+    }
+    state.aiDailyUsage = { date: today, count };
+    renderAiDailyUsage();
+  }
+
+  function saveAiDailyUsage() {
+    try {
+      localStorage.setItem(AI_USAGE_KEY, JSON.stringify(state.aiDailyUsage));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function incrementAiDailyUsage() {
+    const today = getTodayDateKey();
+    if (state.aiDailyUsage.date !== today) {
+      state.aiDailyUsage = { date: today, count: 0 };
+    }
+    state.aiDailyUsage.count += 1;
+    saveAiDailyUsage();
+    renderAiDailyUsage();
+  }
+
+  function renderAiDailyUsage() {
+    const today = getTodayDateKey();
+    if (state.aiDailyUsage.date !== today) {
+      state.aiDailyUsage = { date: today, count: 0 };
+      saveAiDailyUsage();
+    }
+    const el = $("ai-daily-usage");
+    if (el) {
+      el.textContent = `Hôm nay đã gọi: ${state.aiDailyUsage.count} lượt`;
+    }
+  }
+
   function loadAiConfig() {
     try {
       const raw = localStorage.getItem(AI_CONFIG_KEY);
@@ -1017,13 +1089,24 @@
           state.aiConfig = {
             apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
             models: Array.isArray(parsed.models) ? parsed.models.filter((m) => typeof m === "string") : [],
+            extraModels: Array.isArray(parsed.extraModels)
+              ? parsed.extraModels.filter((m) => typeof m === "string")
+              : [],
+            showAllModels: Boolean(parsed.showAllModels),
             primaryModel: typeof parsed.primaryModel === "string" ? parsed.primaryModel : "",
             fallbackModel: typeof parsed.fallbackModel === "string" ? parsed.fallbackModel : "",
           };
         }
       }
     } catch {
-      state.aiConfig = { apiKey: "", models: [], primaryModel: "", fallbackModel: "" };
+      state.aiConfig = {
+        apiKey: "",
+        models: [],
+        extraModels: [],
+        showAllModels: false,
+        primaryModel: "",
+        fallbackModel: "",
+      };
     }
 
     try {
@@ -1037,6 +1120,8 @@
     } catch {
       state.aiLastDiag = null;
     }
+
+    loadAiDailyUsage();
   }
 
   function saveAiConfig() {
@@ -1069,9 +1154,31 @@
     el.className = `ai-status-box ai-status-${type || "info"}`;
   }
 
+  function normalizeModelForMatch(modelId) {
+    return String(modelId || "")
+      .toLowerCase()
+      .replace(/(-preview|-it)(?=-|$)/g, "");
+  }
+
+  function matchFreeTierMeta(modelId) {
+    const lower = String(modelId || "").toLowerCase();
+    if (!lower.startsWith("gemini-") && !lower.startsWith("gemma-")) return null;
+    if (AI_ZERO_QUOTA_KEYWORDS.some((kw) => lower.includes(kw))) return null;
+
+    const norm = normalizeModelForMatch(lower);
+    for (const entry of AI_FREE_TIER_MATCH_ORDER) {
+      if (norm === entry.key || norm.startsWith(`${entry.key}-`) || norm.includes(entry.key)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
   function filterTextModels(rawModels) {
     const seen = new Set();
-    const out = [];
+    const freeEntries = [];
+    const extraModels = [];
+
     for (const m of rawModels) {
       if (!m || typeof m !== "object") continue;
       const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
@@ -1082,76 +1189,85 @@
       const lower = id.toLowerCase();
 
       if (!lower.startsWith("gemini-") && !lower.startsWith("gemma-")) continue;
-      if (AI_EXCLUDED_MODEL_KEYWORDS.some((kw) => lower.includes(kw))) continue;
+      if (AI_NON_TEXT_KEYWORDS.some((kw) => lower.includes(kw))) continue;
+      if (seen.has(id)) continue;
+      seen.add(id);
 
-      if (!seen.has(id)) {
-        seen.add(id);
-        out.push(id);
+      const meta = matchFreeTierMeta(id);
+      if (meta) {
+        freeEntries.push({ id, priority: meta.priority });
+      } else {
+        extraModels.push(id);
       }
     }
-    return out;
+
+    freeEntries.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+    extraModels.sort((a, b) => a.localeCompare(b));
+
+    return {
+      freeModels: freeEntries.map((e) => e.id),
+      extraModels,
+    };
   }
 
   function pickPreferredPrimaryModel(models) {
     if (!models.length) return "";
-    for (const target of AI_PRIMARY_PRIORITY) {
-      const exact = models.find((id) => id.toLowerCase() === target);
-      if (exact) return exact;
-    }
-    for (const target of AI_PRIMARY_PRIORITY) {
-      const pref = models.find((id) => {
-        const lower = id.toLowerCase();
-        return lower.startsWith(target) && !lower.includes("lite");
-      });
-      if (pref) return pref;
-    }
-    const anyFlash = models.find((id) => {
-      const lower = id.toLowerCase();
-      return lower.includes("flash") && !lower.includes("lite");
-    });
-    return anyFlash || models[0];
+    const pref = models.find((id) => matchFreeTierMeta(id)?.key === "gemini-3.5-flash-lite");
+    return pref || models[0];
   }
 
   function pickPreferredFallbackModel(models, primaryModel) {
     if (!models.length) return "";
-    for (const target of AI_FALLBACK_PRIORITY) {
-      const exact = models.find((id) => id.toLowerCase() === target);
-      if (exact) return exact;
-    }
-    for (const target of AI_FALLBACK_PRIORITY) {
-      const pref = models.find((id) => id.toLowerCase().startsWith(target));
-      if (pref) return pref;
-    }
-    const anyLite = models.find((id) => id.toLowerCase().includes("flash-lite"));
-    if (anyLite) return anyLite;
+    const lite31 = models.find((id) => matchFreeTierMeta(id)?.key === "gemini-3.1-flash-lite" && id !== primaryModel);
+    if (lite31) return lite31;
+    const gemma31b = models.find((id) => matchFreeTierMeta(id)?.key === "gemma-4-31b" && id !== primaryModel);
+    if (gemma31b) return gemma31b;
     const other = models.find((id) => id !== primaryModel);
     return other || models[0];
+  }
+
+  function getVisibleAiModels() {
+    const freeList = state.aiConfig.models || [];
+    const extraList = state.aiConfig.extraModels || [];
+    return state.aiConfig.showAllModels ? [...freeList, ...extraList] : [...freeList];
+  }
+
+  function formatModelOptionLabel(modelId) {
+    const meta = matchFreeTierMeta(modelId);
+    if (meta) {
+      return `${modelId} (${meta.label})`;
+    }
+    return `${modelId} (Ngoài danh sách Free • nâng cao)`;
   }
 
   function renderAiModelSelects() {
     const primarySel = $("ai-primary-model");
     const fallbackSel = $("ai-fallback-model");
-    const models = state.aiConfig.models || [];
+    const models = getVisibleAiModels();
 
     if (!models.length) {
-      const emptyOpt = `<option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>`;
+      const emptyOpt = `<option value="">-- Bấm "Kiểm tra Key &amp; Tải Model Free" để nạp --</option>`;
       primarySel.innerHTML = emptyOpt;
       fallbackSel.innerHTML = emptyOpt;
       return;
     }
 
     const optsHtml = models
-      .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
+      .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(formatModelOptionLabel(id))}</option>`)
       .join("");
     primarySel.innerHTML = optsHtml;
     fallbackSel.innerHTML = optsHtml;
 
-    if (state.aiConfig.primaryModel && models.includes(state.aiConfig.primaryModel)) {
-      primarySel.value = state.aiConfig.primaryModel;
+    if (!state.aiConfig.primaryModel || !models.includes(state.aiConfig.primaryModel)) {
+      state.aiConfig.primaryModel = pickPreferredPrimaryModel(models);
     }
-    if (state.aiConfig.fallbackModel && models.includes(state.aiConfig.fallbackModel)) {
-      fallbackSel.value = state.aiConfig.fallbackModel;
+    if (!state.aiConfig.fallbackModel || !models.includes(state.aiConfig.fallbackModel)) {
+      state.aiConfig.fallbackModel = pickPreferredFallbackModel(models, state.aiConfig.primaryModel);
     }
+
+    primarySel.value = state.aiConfig.primaryModel;
+    fallbackSel.value = state.aiConfig.fallbackModel;
+    saveAiConfig();
   }
 
   function openAiConfigModal() {
@@ -1159,6 +1275,8 @@
     $("ai-api-key").value = state.aiConfig.apiKey || "";
     $("ai-api-key").type = "password";
     $("btn-ai-toggle-key").textContent = "👁️";
+    $("ai-show-all-models").checked = Boolean(state.aiConfig.showAllModels);
+    renderAiDailyUsage();
     renderAiModelSelects();
     setStatusBox("ai-config-status", "", "info");
     $("ai-config-backdrop").hidden = false;
@@ -1181,7 +1299,7 @@
 
     const btn = $("btn-ai-test-models");
     btn.disabled = true;
-    setStatusBox("ai-config-status", "⏳ Đang kiểm tra API Key và tải danh sách model...", "info");
+    setStatusBox("ai-config-status", "⏳ Đang kiểm tra API Key và lọc danh sách model Free Tier...", "info");
 
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
@@ -1199,8 +1317,8 @@
         return;
       }
 
-      const validModels = filterTextModels(data?.models || []);
-      if (!validModels.length) {
+      const { freeModels, extraModels } = filterTextModels(data?.models || []);
+      if (!freeModels.length && !extraModels.length) {
         setStatusBox(
           "ai-config-status",
           "✗ Kết nối thành công nhưng không tìm thấy model tạo văn bản (generateContent) phù hợp.",
@@ -1209,19 +1327,26 @@
         return;
       }
 
-      state.aiConfig.models = validModels;
-      if (!state.aiConfig.primaryModel || !validModels.includes(state.aiConfig.primaryModel)) {
-        state.aiConfig.primaryModel = pickPreferredPrimaryModel(validModels);
+      state.aiConfig.models = freeModels;
+      state.aiConfig.extraModels = extraModels;
+
+      const visible = getVisibleAiModels();
+      const targetPool = visible.length ? visible : extraModels;
+      if (!visible.length && extraModels.length) {
+        state.aiConfig.showAllModels = true;
+        $("ai-show-all-models").checked = true;
       }
-      if (!state.aiConfig.fallbackModel || !validModels.includes(state.aiConfig.fallbackModel)) {
-        state.aiConfig.fallbackModel = pickPreferredFallbackModel(validModels, state.aiConfig.primaryModel);
-      }
+
+      state.aiConfig.primaryModel = pickPreferredPrimaryModel(targetPool);
+      state.aiConfig.fallbackModel = pickPreferredFallbackModel(targetPool, state.aiConfig.primaryModel);
 
       saveAiConfig();
       renderAiModelSelects();
       setStatusBox(
         "ai-config-status",
-        `✓ Kết nối thành công! Đã tải ${validModels.length} model hợp lệ.`,
+        `✓ Kết nối thành công! Đã nạp ${freeModels.length} model Free Tier${
+          extraModels.length ? ` (ẩn ${extraModels.length} model ngoài danh sách Free)` : ""
+        }.`,
         "ok"
       );
     } catch (err) {
@@ -1292,6 +1417,7 @@
 
     const first = await invokeGeminiModel(apiKey, primaryModel, promptText);
     if (first.ok) {
+      incrementAiDailyUsage();
       return { text: first.text, modelUsed: primaryModel, usedFallback: false };
     }
 
@@ -1307,6 +1433,7 @@
 
       const second = await invokeGeminiModel(apiKey, retryModel, promptText);
       if (second.ok) {
+        incrementAiDailyUsage();
         return { text: second.text, modelUsed: retryModel, usedFallback: true };
       }
       throw new Error(`HTTP ${second.status}: ${second.message}`);
@@ -2046,6 +2173,11 @@
       $("btn-ai-toggle-key").textContent = show ? "🙈" : "👁️";
     });
     $("btn-ai-test-models").addEventListener("click", testKeyAndLoadModels);
+    $("ai-show-all-models").addEventListener("change", (e) => {
+      state.aiConfig.showAllModels = e.target.checked;
+      saveAiConfig();
+      renderAiModelSelects();
+    });
     $("ai-primary-model").addEventListener("change", (e) => {
       state.aiConfig.primaryModel = e.target.value;
       saveAiConfig();

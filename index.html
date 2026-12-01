@@ -383,23 +383,29 @@
           </div>
         </div>
 
-        <div class="form-actions-row">
-          <button id="btn-ai-test-models" class="btn-primary" type="button">🔍 Kiểm tra Key &amp; Tải Model</button>
+        <div class="form-actions-row form-actions-between">
+          <button id="btn-ai-test-models" class="btn-primary" type="button">🔍 Kiểm tra Key &amp; Tải Model Free</button>
+          <span id="ai-daily-usage" class="badge badge-neutral">Hôm nay đã gọi: 0 lượt</span>
         </div>
+
+        <label class="toggle-item ai-advanced-toggle">
+          <input type="checkbox" id="ai-show-all-models">
+          <span>Hiện cả model ngoài danh sách Free (nâng cao)</span>
+        </label>
 
         <div id="ai-config-status" class="ai-status-box" hidden></div>
 
         <div class="form-field">
-          <label for="ai-primary-model" class="form-label">Model chính (ưu tiên Flash / Hydrogen mới nhất)</label>
+          <label for="ai-primary-model" class="form-label">Model chính (ưu tiên Free Tier 15 RPM | 500/ngày)</label>
           <select id="ai-primary-model" class="form-select">
-            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>
+            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model Free" để nạp --</option>
           </select>
         </div>
 
         <div class="form-field">
           <label for="ai-fallback-model" class="form-label">Model dự phòng (tự chuyển khi gặp lỗi 503 / 429)</label>
           <select id="ai-fallback-model" class="form-select">
-            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model" để nạp --</option>
+            <option value="">-- Bấm "Kiểm tra Key &amp; Tải Model Free" để nạp --</option>
           </select>
         </div>
       </div>
