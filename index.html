@@ -109,6 +109,14 @@
                   <input type="checkbox" id="opt-shuffle-a">
                   <span>Xáo trộn A/B/C/D</span>
                 </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-requeue" checked>
+                  <span>Lặp lại câu sai (sau 3–5 câu)</span>
+                </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-highlight-kw" checked>
+                  <span>Highlight từ khóa</span>
+                </label>
                 <button id="btn-ai-diag-mobile" class="btn-ai btn-mobile-map" type="button">
                   📊 AI Chẩn đoán
                 </button>
@@ -132,6 +140,7 @@
                     <span id="study-pos" class="badge badge-neutral">1 / 511</span>
                     <span id="study-qid" class="badge badge-chapter">Chương 1 • Câu 1</span>
                     <span id="study-status-badge" class="badge badge-neutral">Chưa làm</span>
+                    <span id="study-requeue-badge" class="badge badge-requeue" hidden>🔁 Ôn lại câu vừa sai</span>
                   </div>
                   <div class="q-stats-mini">
                     <span id="study-streak" title="Trả lời đúng 2 lần liên tiếp = Đã thuộc">Chuỗi: 0/2</span>
@@ -161,6 +170,10 @@
 
               <!-- EXPLANATION BOX (AFTER ANSWERING) -->
               <section id="study-explain-box" class="card theory-card" hidden>
+                <div id="study-note-reminder" class="personal-note-reminder" hidden>
+                  <span class="personal-note-reminder-label">📝 Mẹo nhớ của bạn:</span>
+                  <span id="study-note-reminder-text"></span>
+                </div>
                 <div class="theory-header">
                   <span class="theory-tag">📚 Giải thích &amp; Từ khóa phản xạ</span>
                   <strong id="study-explain-title" class="theory-title"></strong>
@@ -168,6 +181,17 @@
                 <p id="study-explain-body" class="theory-summary"></p>
                 <div id="study-explain-keywords" class="keyword-chips"></div>
                 <div id="study-explain-trap" class="theory-trap" hidden></div>
+                <div id="study-note-box" class="personal-note-box">
+                  <div class="personal-note-head">
+                    <label for="study-note-input" class="personal-note-label">📝 Mẹo nhớ cá nhân</label>
+                    <div class="personal-note-meta">
+                      <span id="study-note-status" class="personal-note-status" hidden>Đã lưu</span>
+                      <button id="btn-study-note-clear" class="btn-note-clear" type="button" hidden>🗑️ Xóa</button>
+                    </div>
+                  </div>
+                  <textarea id="study-note-input" class="personal-note-input" rows="2"
+                    placeholder="Ghi 1–2 dòng mẹo nhớ riêng cho câu này (tự động lưu)..."></textarea>
+                </div>
                 <div class="explain-ai-footer">
                   <button id="btn-ai-ask-deeper" class="btn-ai-subtle" type="button">🤖 Hỏi sâu hơn</button>
                 </div>

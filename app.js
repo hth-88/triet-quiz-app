@@ -7,6 +7,134 @@
   const AI_CONFIG_KEY = "triet_mln_ai_config_v1";
   const AI_DIAG_CACHE_KEY = "triet_mln_ai_diag_v1";
   const AI_USAGE_KEY = "triet_mln_ai_usage_v1";
+  const STUDY_PREFS_KEY = "triet_mln_study_prefs_v1";
+  const NOTES_KEY = "triet_mln_notes_v1";
+
+  const CORE_PHILOSOPHY_KEYWORDS = [
+    "C. Mác",
+    "Ph. Ăngghen",
+    "V.I. Lênin",
+    "Mác",
+    "Ăngghen",
+    "Lênin",
+    "Hêghen",
+    "Phoiơbắc",
+    "Đêmôcrít",
+    "Hêraclít",
+    "Arixtốt",
+    "Platôn",
+    "Talét",
+    "Căng",
+    "Đềcác",
+    "Bêcơn",
+    "Lốccơ",
+    "Spinoza",
+    "Hốpxơ",
+    "Béccli",
+    "Hium",
+    "duy vật biện chứng",
+    "duy vật lịch sử",
+    "duy vật siêu hình",
+    "duy vật chất phác",
+    "duy tâm chủ quan",
+    "duy tâm khách quan",
+    "duy vật",
+    "duy tâm",
+    "biện chứng",
+    "siêu hình",
+    "khả tri",
+    "bất khả tri",
+    "nhất nguyên luận",
+    "nhị nguyên luận",
+    "vật chất",
+    "ý thức",
+    "vận động",
+    "đứng im",
+    "không gian",
+    "thời gian",
+    "phản ánh",
+    "nguồn gốc tự nhiên",
+    "nguồn gốc xã hội",
+    "nguồn gốc nhận thức",
+    "liên hệ phổ biến",
+    "phát triển",
+    "cái riêng",
+    "cái chung",
+    "cái đơn nhất",
+    "nguyên nhân",
+    "kết quả",
+    "tất nhiên",
+    "ngẫu nhiên",
+    "nội dung",
+    "hình thức",
+    "bản chất",
+    "hiện tượng",
+    "khả năng",
+    "hiện thực",
+    "quy luật lượng - chất",
+    "lượng",
+    "chất",
+    "độ",
+    "điểm nút",
+    "bước nhảy",
+    "mâu thuẫn",
+    "đấu tranh giữa các mặt đối lập",
+    "thống nhất giữa các mặt đối lập",
+    "phủ định biện chứng",
+    "phủ định của phủ định",
+    "kế thừa",
+    "thực tiễn",
+    "nhận thức cảm tính",
+    "nhận thức lý tính",
+    "cảm giác",
+    "tri giác",
+    "biểu tượng",
+    "khái niệm",
+    "phán đoán",
+    "suy luận",
+    "chân lý",
+    "lực lượng sản xuất",
+    "quan hệ sản xuất",
+    "phương thức sản xuất",
+    "tư liệu sản xuất",
+    "công cụ lao động",
+    "cơ sở hạ tầng",
+    "kiến trúc thượng tầng",
+    "tồn tại xã hội",
+    "ý thức xã hội",
+    "hình thái kinh tế - xã hội",
+    "đấu tranh giai cấp",
+    "giai cấp",
+    "cách mạng xã hội",
+    "nhà nước",
+    "dân tộc",
+    "nhân loại",
+    "quần chúng nhân dân",
+    "vĩ nhân",
+    "lãnh tụ",
+    "bản chất con người",
+    "tha hóa",
+    "thế giới quan",
+    "phương pháp luận",
+    "triết học",
+  ].map((s) => s.normalize("NFC"));
+
+  const KEYWORD_STOPWORDS = new Set([
+    "câu",
+    "đáp án",
+    "chọn",
+    "tất cả",
+    "cả a",
+    "cả b",
+    "cả c",
+    "đều đúng",
+    "đều sai",
+    "và",
+    "của",
+    "các",
+    "trong",
+    "không",
+  ]);
 
   const AI_NON_TEXT_KEYWORDS = [
     "tts",
@@ -61,6 +189,12 @@
     studyIndex: 0,
     showHint: false,
     showExplain: false,
+    requeueEnabled: true,
+    highlightEnabled: true,
+    requeueList: [], // [{ qid, delay }]
+    activeRequeueItem: null, // { qid, optionOrder, selectedKey } | null
+    notes: {}, // { [qid]: string }
+    noteSaveTimer: null,
 
     // Speed Read state
     speedChapter: "all",
@@ -188,6 +322,127 @@
     }
   }
 
+  function loadStudyPrefs() {
+    let requeueEnabled = true;
+    let highlightEnabled = true;
+    try {
+      const raw = localStorage.getItem(STUDY_PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.requeueEnabled === "boolean") {
+            requeueEnabled = parsed.requeueEnabled;
+          }
+          if (typeof parsed.highlightEnabled === "boolean") {
+            highlightEnabled = parsed.highlightEnabled;
+          }
+        }
+      }
+    } catch {
+      requeueEnabled = true;
+      highlightEnabled = true;
+    }
+    state.requeueEnabled = requeueEnabled;
+    state.highlightEnabled = highlightEnabled;
+    const reqEl = $("opt-requeue");
+    const hlEl = $("opt-highlight-kw");
+    if (reqEl) reqEl.checked = requeueEnabled;
+    if (hlEl) hlEl.checked = highlightEnabled;
+  }
+
+  function saveStudyPrefs() {
+    try {
+      localStorage.setItem(
+        STUDY_PREFS_KEY,
+        JSON.stringify({
+          requeueEnabled: state.requeueEnabled,
+          highlightEnabled: state.highlightEnabled,
+        })
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function sanitizeNotesMap(rawMap) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+    for (const [qid, val] of Object.entries(rawMap)) {
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        if (trimmed) {
+          out[qid] = trimmed;
+        }
+      }
+    }
+    return out;
+  }
+
+  function loadNotes() {
+    try {
+      const raw = localStorage.getItem(NOTES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        state.notes = sanitizeNotesMap(parsed);
+      } else {
+        state.notes = {};
+      }
+    } catch {
+      state.notes = {};
+    }
+  }
+
+  function saveNotes() {
+    try {
+      localStorage.setItem(NOTES_KEY, JSON.stringify(state.notes));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function setNote(qid, rawText) {
+    if (!qid) return;
+    const trimmed = String(rawText || "").trim();
+    if (!trimmed) {
+      delete state.notes[qid];
+    } else {
+      state.notes[qid] = trimmed;
+    }
+    saveNotes();
+  }
+
+  function flushPersonalNoteSave() {
+    if (state.noteSaveTimer !== null) {
+      clearTimeout(state.noteSaveTimer);
+      state.noteSaveTimer = null;
+    }
+    const input = $("study-note-input");
+    if (!input) return;
+    const qid = input.dataset.qid;
+    if (!qid) return;
+    setNote(qid, input.value);
+    const savedNote = state.notes[qid] || "";
+    const curItem = getCurrentStudyItem();
+    if (curItem && curItem.qid === qid) {
+      const reminder = $("study-note-reminder");
+      const reminderText = $("study-note-reminder-text");
+      if (savedNote) {
+        reminderText.textContent = savedNote;
+        reminder.hidden = false;
+      } else {
+        reminder.hidden = true;
+      }
+      $("btn-study-note-clear").hidden = !savedNote;
+      const statusEl = $("study-note-status");
+      if (savedNote) {
+        statusEl.textContent = "✓ Đã lưu";
+        statusEl.hidden = false;
+      } else {
+        statusEl.hidden = true;
+      }
+    }
+  }
+
   function getProg(qid) {
     if (!state.progress[qid]) {
       state.progress[qid] = { status: "unseen", streak: 0, wrongCount: 0, mastered: false };
@@ -303,6 +558,10 @@
 
   // ---------------- TABS ----------------
   function switchTab(tabName) {
+    if (tabName !== "study") {
+      flushPersonalNoteSave();
+      resetRequeue();
+    }
     state.activeTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       const isActive = btn.dataset.tab === tabName;
@@ -346,7 +605,111 @@
     };
   }
 
+  function getCurrentStudyItem() {
+    return state.activeRequeueItem || state.studyQueue[state.studyIndex] || null;
+  }
+
+  function resetRequeue() {
+    state.requeueList = [];
+    state.activeRequeueItem = null;
+  }
+
+  function scheduleRequeue(qid) {
+    if (!state.requeueEnabled || state.activeTab !== "study") return;
+    const delay = 3 + Math.floor(Math.random() * 3); // 3..5
+    const existing = state.requeueList.find((r) => r.qid === qid);
+    if (existing) {
+      existing.delay = delay;
+    } else {
+      state.requeueList.push({ qid, delay });
+    }
+  }
+
+  function openRequeueQuestion(qid) {
+    const q = state.questionsById.get(qid);
+    if (!q) return false;
+    state.activeRequeueItem = {
+      qid: q.id,
+      optionOrder: buildOptionOrder(q, state.shuffleOptions),
+      selectedKey: null,
+    };
+    state.showHint = false;
+    state.showExplain = false;
+    renderStudyCard();
+    renderGplxPanels();
+    return true;
+  }
+
+  function escapeRegex(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function extractKeywordsForQuestion(q) {
+    const kwMap = new Map();
+    const addKw = (raw) => {
+      const normalized = String(raw || "").normalize("NFC").trim();
+      if (normalized.length < 3 || normalized.length > 50) return;
+      const lower = normalized.toLowerCase();
+      if (KEYWORD_STOPWORDS.has(lower)) return;
+      if (!kwMap.has(lower)) {
+        kwMap.set(lower, normalized);
+      }
+    };
+
+    const exp = state.explanationsById[q.id];
+    if (exp?.tip) {
+      const parts = String(exp.tip).normalize("NFC").split(/[=+:,;()\/→–\-\n]+/);
+      for (const p of parts) {
+        addKw(p);
+      }
+    }
+
+    const card = state.theoryById.get(q.theory_id);
+    if (card && Array.isArray(card.match_terms)) {
+      for (const term of card.match_terms) {
+        addKw(term);
+      }
+    }
+
+    for (const kw of CORE_PHILOSOPHY_KEYWORDS) {
+      addKw(kw);
+    }
+
+    return Array.from(kwMap.values()).sort((a, b) => b.length - a.length);
+  }
+
+  function highlightKeywordsHtml(rawText, keywords) {
+    const text = String(rawText || "").normalize("NFC");
+    if (!keywords || !keywords.length) {
+      return escapeHtml(text);
+    }
+    let regex;
+    try {
+      const pattern = keywords.map(escapeRegex).join("|");
+      regex = new RegExp(`(?<![\\p{L}\\p{N}])(${pattern})(?![\\p{L}\\p{N}])`, "gui");
+    } catch {
+      return escapeHtml(text);
+    }
+
+    let out = "";
+    let lastIndex = 0;
+    for (const m of text.matchAll(regex)) {
+      const idx = m.index ?? 0;
+      if (idx > lastIndex) {
+        out += escapeHtml(text.slice(lastIndex, idx));
+      }
+      out += `<mark class="kw-highlight">${escapeHtml(m[0])}</mark>`;
+      lastIndex = idx + m[0].length;
+    }
+    if (lastIndex < text.length) {
+      out += escapeHtml(text.slice(lastIndex));
+    }
+    return out;
+  }
+
   function buildStudyQueue() {
+    flushPersonalNoteSave();
+    resetRequeue();
     const scopeQs = getScopeQuestions();
     let pool = scopeQs.filter((q) => {
       const st = getStatus(q.id);
@@ -425,7 +788,44 @@
     }
   }
 
-  function renderHintAndExplanation(question, answered) {
+  function renderPersonalNote(question, answered, isWrong) {
+    const reminderEl = $("study-note-reminder");
+    const reminderTextEl = $("study-note-reminder-text");
+    const input = $("study-note-input");
+    const statusEl = $("study-note-status");
+    const clearBtn = $("btn-study-note-clear");
+
+    if (!answered || !question) {
+      reminderEl.hidden = true;
+      return;
+    }
+
+    const savedNote = state.notes[question.id] || "";
+    if (savedNote) {
+      reminderTextEl.textContent = savedNote;
+      reminderEl.hidden = false;
+      reminderEl.classList.toggle("is-wrong", Boolean(isWrong));
+    } else {
+      reminderEl.hidden = true;
+      reminderEl.classList.remove("is-wrong");
+    }
+
+    const isDifferentQid = input.dataset.qid !== question.id;
+    if (isDifferentQid) {
+      if (state.noteSaveTimer !== null) {
+        clearTimeout(state.noteSaveTimer);
+        state.noteSaveTimer = null;
+      }
+      input.dataset.qid = question.id;
+      input.value = savedNote;
+      statusEl.hidden = true;
+    } else if (document.activeElement !== input) {
+      input.value = savedNote;
+    }
+    clearBtn.hidden = !savedNote;
+  }
+
+  function renderHintAndExplanation(question, answered, isWrong) {
     const hintBox = $("study-hint-box");
     const explainBox = $("study-explain-box");
     const exp = state.explanationsById[question.id];
@@ -433,6 +833,7 @@
 
     if (!answered) {
       explainBox.hidden = true;
+      $("study-note-reminder").hidden = true;
       if (!state.showHint) {
         hintBox.hidden = true;
         return;
@@ -475,6 +876,7 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderPersonalNote(question, answered, isWrong);
       renderAskDeeperState(question.id);
     } else if (card) {
       $("study-explain-title").textContent = card.title;
@@ -489,16 +891,24 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderPersonalNote(question, answered, isWrong);
       renderAskDeeperState(question.id);
     } else {
-      explainBox.hidden = true;
+      $("study-explain-title").textContent = `Giải thích câu ${question.number} (Chương ${question.chapter})`;
+      $("study-explain-body").textContent = "";
+      kwEl.innerHTML = "";
+      trapEl.hidden = true;
+      explainBox.hidden = false;
+      renderPersonalNote(question, answered, isWrong);
+      renderAskDeeperState(question.id);
     }
   }
 
   function renderStudyCard() {
     const emptyEl = $("study-empty");
     const wrapEl = $("study-card-wrap");
-    if (!state.studyQueue.length) {
+    const item = getCurrentStudyItem();
+    if (!item) {
       emptyEl.hidden = false;
       wrapEl.hidden = true;
       const msgMap = {
@@ -514,12 +924,15 @@
     emptyEl.hidden = true;
     wrapEl.hidden = false;
 
-    const item = state.studyQueue[state.studyIndex];
     const q = state.questionsById.get(item.qid);
     const prog = getProg(q.id);
+    const isRequeueMode = Boolean(state.activeRequeueItem);
 
-    $("study-pos").textContent = `${state.studyIndex + 1} / ${state.studyQueue.length}`;
+    $("study-pos").textContent = state.studyQueue.length
+      ? `${state.studyIndex + 1} / ${state.studyQueue.length}`
+      : "Ôn lại";
     $("study-qid").textContent = `Chương ${q.chapter} • Câu ${q.number}`;
+    $("study-requeue-badge").hidden = !isRequeueMode;
 
     // Single, conflict-free status badge
     const statusBadge = $("study-status-badge");
@@ -547,11 +960,19 @@
       wrongStat.hidden = true;
     }
 
-    $("study-question-text").textContent = q.question;
+    const answered = item.selectedKey !== null;
+    const isWrong = answered && item.selectedKey !== q.answer;
+    const shouldHighlight = answered && state.highlightEnabled;
+    const questionKeywords = shouldHighlight ? extractKeywordsForQuestion(q) : [];
+
+    if (shouldHighlight) {
+      $("study-question-text").innerHTML = highlightKeywordsHtml(q.question, questionKeywords);
+    } else {
+      $("study-question-text").textContent = q.question;
+    }
 
     const optsEl = $("study-options");
     optsEl.innerHTML = "";
-    const answered = item.selectedKey !== null;
 
     item.optionOrder.forEach((origKey, idx) => {
       const btn = document.createElement("button");
@@ -567,16 +988,23 @@
         }
       }
 
+      const optTextHtml =
+        shouldHighlight && origKey === q.answer
+          ? highlightKeywordsHtml(q.options[origKey], questionKeywords)
+          : escapeHtml(q.options[origKey]);
+
       btn.innerHTML = `
         <span class="option-key">${displayLetter(idx)}</span>
-        <span class="option-text">${escapeHtml(q.options[origKey])}</span>
+        <span class="option-text">${optTextHtml}</span>
       `;
       btn.addEventListener("click", () => handleStudyAnswer(origKey));
       optsEl.appendChild(btn);
     });
 
-    $("btn-study-prev").disabled = state.studyIndex === 0;
-    $("btn-study-next").disabled = state.studyIndex >= state.studyQueue.length - 1;
+    const hasMoreMain = state.studyIndex < state.studyQueue.length - 1;
+    const hasRequeuePending = state.requeueEnabled && state.requeueList.length > 0;
+    $("btn-study-prev").disabled = state.studyIndex === 0 && !isRequeueMode;
+    $("btn-study-next").disabled = !hasMoreMain && !hasRequeuePending;
 
     if (!answered) {
       $("btn-toggle-hint").textContent = state.showHint ? "🙈 Ẩn gợi ý (H)" : "💡 Gợi ý (H)";
@@ -584,11 +1012,11 @@
       $("btn-toggle-hint").textContent = state.showExplain ? "🙈 Ẩn giải thích (H)" : "📚 Xem giải thích (H)";
     }
 
-    renderHintAndExplanation(q, answered);
+    renderHintAndExplanation(q, answered, isWrong);
   }
 
   function handleStudyAnswer(origKey) {
-    const item = state.studyQueue[state.studyIndex];
+    const item = getCurrentStudyItem();
     if (!item || item.selectedKey !== null) return;
 
     const q = state.questionsById.get(item.qid);
@@ -601,16 +1029,20 @@
       if (prog.streak >= 2) {
         prog.mastered = true;
       }
+      state.requeueList = state.requeueList.filter((r) => r.qid !== q.id);
     } else {
       prog.status = "wrong";
       prog.wrongCount = (prog.wrongCount || 0) + 1;
       prog.streak = 0;
       prog.mastered = false;
+      scheduleRequeue(q.id);
     }
 
     state.showHint = false;
     state.showExplain = true;
-    recordLastPosition(q.id);
+    if (!state.activeRequeueItem) {
+      recordLastPosition(q.id);
+    }
     saveProgress();
     renderStudyCard();
     renderGplxPanels();
@@ -618,6 +1050,8 @@
 
   function jumpToStudyIndex(idx) {
     if (idx < 0 || idx >= state.studyQueue.length) return;
+    flushPersonalNoteSave();
+    state.activeRequeueItem = null;
     state.studyIndex = idx;
     const item = state.studyQueue[state.studyIndex];
     state.showHint = false;
@@ -628,12 +1062,51 @@
   }
 
   function studyNext() {
+    flushPersonalNoteSave();
+    if (state.requeueEnabled && state.requeueList.length > 0) {
+      for (const r of state.requeueList) {
+        r.delay -= 1;
+      }
+      const dueIdx = state.requeueList.findIndex((r) => r.delay <= 0);
+      if (dueIdx >= 0) {
+        const [due] = state.requeueList.splice(dueIdx, 1);
+        if (openRequeueQuestion(due.qid)) return;
+      }
+    }
+
+    const wasRequeue = Boolean(state.activeRequeueItem);
+    state.activeRequeueItem = null;
+
     if (state.studyIndex < state.studyQueue.length - 1) {
       jumpToStudyIndex(state.studyIndex + 1);
+      return;
+    }
+
+    if (state.requeueEnabled && state.requeueList.length > 0) {
+      const nextQueued = state.requeueList.shift();
+      if (nextQueued && openRequeueQuestion(nextQueued.qid)) return;
+    }
+
+    if (wasRequeue) {
+      const item = state.studyQueue[state.studyIndex];
+      state.showHint = false;
+      state.showExplain = item ? item.selectedKey !== null : false;
+      renderStudyCard();
+      renderGplxPanels();
     }
   }
 
   function studyPrev() {
+    flushPersonalNoteSave();
+    if (state.activeRequeueItem) {
+      state.activeRequeueItem = null;
+      const item = state.studyQueue[state.studyIndex];
+      state.showHint = false;
+      state.showExplain = item ? item.selectedKey !== null : false;
+      renderStudyCard();
+      renderGplxPanels();
+      return;
+    }
     if (state.studyIndex > 0) {
       jumpToStudyIndex(state.studyIndex - 1);
     }
@@ -964,11 +1437,13 @@
   // ---------------- EXPORT / IMPORT / RESET ----------------
   function exportProgress() {
     closeDataMenu();
+    flushPersonalNoteSave();
     const payload = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       progress: state.progress,
       lastPosition: state.lastPosition,
+      notes: state.notes,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -998,6 +1473,10 @@
             C3: parsed.lastPosition.C3 || null,
           };
           saveLastPosition();
+        }
+        if (parsed && parsed.notes && typeof parsed.notes === "object" && !Array.isArray(parsed.notes)) {
+          state.notes = sanitizeNotesMap(parsed.notes);
+          saveNotes();
         }
         saveProgress();
         buildStudyQueue();
@@ -1786,7 +2265,7 @@
   }
 
   async function handleAskDeeper() {
-    const item = state.studyQueue[state.studyIndex];
+    const item = getCurrentStudyItem();
     if (!item || item.selectedKey === null) return;
     const q = state.questionsById.get(item.qid);
     if (!q) return;
@@ -1848,7 +2327,7 @@
 
     try {
       const res = await callGeminiWithFallback(prompt, (msg) => {
-        const cur = state.studyQueue[state.studyIndex];
+        const cur = getCurrentStudyItem();
         if (cur && cur.qid === qid) {
           statusEl.hidden = false;
           statusEl.className = "ai-inline-status ai-status-warn";
@@ -1858,13 +2337,13 @@
 
       state.askDeeperCache.set(qid, { text: res.text, modelUsed: res.modelUsed });
 
-      const cur = state.studyQueue[state.studyIndex];
+      const cur = getCurrentStudyItem();
       if (cur && cur.qid === qid) {
         state.askDeeperOpenQid = qid;
         renderAskDeeperState(qid);
       }
     } catch (err) {
-      const cur = state.studyQueue[state.studyIndex];
+      const cur = getCurrentStudyItem();
       if (cur && cur.qid === qid) {
         statusEl.hidden = false;
         statusEl.className = "ai-inline-status ai-status-err";
@@ -1885,7 +2364,20 @@
 
   // ---------------- KEYBOARD CONTROLS ----------------
   function handleKeydown(e) {
+    const activeEl = document.activeElement;
+    const tag = activeEl?.tagName;
+    const isEditing =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      Boolean(activeEl?.isContentEditable);
+
     if (e.key === "Escape") {
+      if (activeEl && activeEl.id === "study-note-input") {
+        e.preventDefault();
+        activeEl.blur();
+        return;
+      }
       closeDataMenu();
       closeMobileMap();
       closeAiConfigModal();
@@ -1893,8 +2385,7 @@
       return;
     }
 
-    const tag = document.activeElement?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) {
+    if (isEditing) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1903,8 +2394,9 @@
     const key = e.key.toLowerCase();
 
     // Study mode keyboard controls
-    if (state.activeTab === "study" && state.studyQueue.length > 0) {
-      const item = state.studyQueue[state.studyIndex];
+    const currentStudyItem = getCurrentStudyItem();
+    if (state.activeTab === "study" && currentStudyItem) {
+      const item = currentStudyItem;
       const optIdxMap = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
 
       if (key in optIdxMap && item.selectedKey === null) {
@@ -2042,6 +2534,25 @@
           item.optionOrder = buildOptionOrder(q, state.shuffleOptions);
         }
       }
+      if (state.activeRequeueItem && state.activeRequeueItem.selectedKey === null) {
+        const q = state.questionsById.get(state.activeRequeueItem.qid);
+        if (q) {
+          state.activeRequeueItem.optionOrder = buildOptionOrder(q, state.shuffleOptions);
+        }
+      }
+      renderStudyCard();
+    });
+    $("opt-requeue").addEventListener("change", (e) => {
+      state.requeueEnabled = e.target.checked;
+      saveStudyPrefs();
+      if (!state.requeueEnabled) {
+        resetRequeue();
+        renderStudyCard();
+      }
+    });
+    $("opt-highlight-kw").addEventListener("change", (e) => {
+      state.highlightEnabled = e.target.checked;
+      saveStudyPrefs();
       renderStudyCard();
     });
 
@@ -2056,7 +2567,7 @@
     $("btn-study-prev").addEventListener("click", studyPrev);
     $("btn-study-next").addEventListener("click", studyNext);
     $("btn-toggle-hint").addEventListener("click", () => {
-      const item = state.studyQueue[state.studyIndex];
+      const item = getCurrentStudyItem();
       if (!item) return;
       if (item.selectedKey === null) {
         state.showHint = !state.showHint;
@@ -2064,6 +2575,54 @@
         state.showExplain = !state.showExplain;
       }
       renderStudyCard();
+    });
+
+    // Personal note auto-save & clear
+    $("study-note-input").addEventListener("input", (e) => {
+      const input = e.target;
+      const qid = input.dataset.qid;
+      if (!qid) return;
+      const statusEl = $("study-note-status");
+      statusEl.textContent = "Đang lưu...";
+      statusEl.hidden = false;
+      if (state.noteSaveTimer !== null) {
+        clearTimeout(state.noteSaveTimer);
+      }
+      state.noteSaveTimer = setTimeout(() => {
+        state.noteSaveTimer = null;
+        setNote(qid, input.value);
+        const savedNote = state.notes[qid] || "";
+        const curItem = getCurrentStudyItem();
+        if (curItem && curItem.qid === qid) {
+          const reminderEl = $("study-note-reminder");
+          const reminderTextEl = $("study-note-reminder-text");
+          if (savedNote) {
+            reminderTextEl.textContent = savedNote;
+            reminderEl.hidden = false;
+          } else {
+            reminderEl.hidden = true;
+          }
+          $("btn-study-note-clear").hidden = !savedNote;
+          statusEl.textContent = savedNote ? "✓ Đã lưu" : "Đã xóa";
+        }
+      }, 300);
+    });
+    $("study-note-input").addEventListener("blur", flushPersonalNoteSave);
+    $("btn-study-note-clear").addEventListener("click", () => {
+      if (state.noteSaveTimer !== null) {
+        clearTimeout(state.noteSaveTimer);
+        state.noteSaveTimer = null;
+      }
+      const input = $("study-note-input");
+      const qid = input.dataset.qid;
+      if (!qid) return;
+      setNote(qid, "");
+      input.value = "";
+      $("study-note-reminder").hidden = true;
+      $("btn-study-note-clear").hidden = true;
+      const statusEl = $("study-note-status");
+      statusEl.textContent = "Đã xóa ghi chú";
+      statusEl.hidden = false;
     });
 
     // GPLX Map click delegation (Desktop + Mobile)
@@ -2214,6 +2773,8 @@
   async function init() {
     initTheme();
     loadProgress();
+    loadStudyPrefs();
+    loadNotes();
     loadAiConfig();
     bindEvents();
 
