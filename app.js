@@ -870,8 +870,7 @@
         ? `<span class="keyword-chip">⚡ Chốt nhanh: ${escapeHtml(exp.tip)}</span>`
         : "";
       if (exp.warn) {
-        trapEl.innerHTML = `⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}`;
-        trapEl.hidden = false;
+        trapEl.hidden = true;
       } else {
         trapEl.hidden = true;
       }
@@ -969,6 +968,16 @@
       $("study-question-text").innerHTML = highlightKeywordsHtml(q.question, questionKeywords);
     } else {
       $("study-question-text").textContent = q.question;
+    }
+
+    const inlineWarnEl = $("study-inline-warn");
+    const exp = state.explanationsById[q.id];
+    if (answered && exp?.warn) {
+      inlineWarnEl.innerHTML = `⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}`;
+      inlineWarnEl.hidden = false;
+    } else {
+      inlineWarnEl.hidden = true;
+      inlineWarnEl.innerHTML = "";
     }
 
     const optsEl = $("study-options");

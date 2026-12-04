@@ -679,6 +679,20 @@ button {
   line-height: 1.6;
 }
 
+.study-inline-warn {
+  margin: -4px 0 14px;
+  background: var(--warn-bg);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-left: 4px solid var(--warn);
+  color: var(--warn);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.87rem;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
 /* OPTIONS */
 .options-list {
   display: flex;
