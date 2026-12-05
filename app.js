@@ -9,6 +9,7 @@
   const AI_USAGE_KEY = "triet_mln_ai_usage_v1";
   const STUDY_PREFS_KEY = "triet_mln_study_prefs_v1";
   const NOTES_KEY = "triet_mln_notes_v1";
+  const LOCAL_UPDATED_AT_KEY = "triet_mln_updated_at_v1";
 
   const CORE_PHILOSOPHY_KEYWORDS = [
     "C. Mác",
@@ -203,12 +204,20 @@
 
     // Mock Exam state
     examMode: "full", // 'full' | '1' | '2' | '3'
+    examGradingMode: "defer", // 'defer' | 'instant'
     examStatus: "idle", // 'idle' | 'active' | 'finished'
     examItems: [], // [{ qid, optionOrder, selectedKey }]
     examIndex: 0,
     examSecondsLeft: 40 * 60,
     examTimerId: null,
     examReviewFilter: "wrong",
+
+    // Cloud Sync state
+    localUpdatedAt: 0,
+    syncAutoTimer: null,
+    syncBusy: false,
+    pendingCloudRoom: null,
+    suppressAutoSync: false,
 
     // Phase 3: Gemini AI state
     aiConfig: {
@@ -303,6 +312,23 @@
     } catch {
       state.lastPosition = { ALL: null, C1: null, C2: null, C3: null };
     }
+    try {
+      const rawUpdated = localStorage.getItem(LOCAL_UPDATED_AT_KEY);
+      const num = Number(rawUpdated);
+      state.localUpdatedAt = Number.isFinite(num) && num > 0 ? num : 0;
+    } catch {
+      state.localUpdatedAt = 0;
+    }
+  }
+
+  function touchLocalUpdatedAt(ts) {
+    const stamp = Number(ts) || Date.now();
+    state.localUpdatedAt = stamp;
+    try {
+      localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(stamp));
+    } catch {
+      // Ignore quota errors
+    }
   }
 
   function saveProgress() {
@@ -310,6 +336,10 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
     } catch {
       // Ignore quota errors
+    }
+    if (!state.suppressAutoSync) {
+      touchLocalUpdatedAt();
+      scheduleAutoPush();
     }
     updateHeaderStats();
   }
@@ -409,6 +439,10 @@
       state.notes[qid] = trimmed;
     }
     saveNotes();
+    if (!state.suppressAutoSync) {
+      touchLocalUpdatedAt();
+      scheduleAutoPush();
+    }
   }
 
   function flushPersonalNoteSave() {
@@ -554,6 +588,15 @@
 
   function closeMobileMap() {
     $("map-drawer-backdrop").hidden = true;
+  }
+
+  function openExamMobileMap() {
+    $("exam-map-drawer-backdrop").hidden = false;
+    renderExamMinimap();
+  }
+
+  function closeExamMobileMap() {
+    $("exam-map-drawer-backdrop").hidden = true;
   }
 
   // ---------------- TABS ----------------
@@ -1055,6 +1098,7 @@
     saveProgress();
     renderStudyCard();
     renderGplxPanels();
+    $("study-question-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function jumpToStudyIndex(idx) {
@@ -1243,6 +1287,7 @@
     $("exam-intro").hidden = true;
     $("exam-result").hidden = true;
     $("exam-active").hidden = false;
+    closeExamMobileMap();
 
     renderExamTimer();
     renderExamMinimap();
@@ -1272,32 +1317,174 @@
     el.classList.toggle("danger", state.examSecondsLeft <= 300);
   }
 
-  function renderExamMinimap() {
-    const grid = $("exam-minimap");
-    const answeredCount = state.examItems.filter((it) => it.selectedKey !== null).length;
-    $("exam-answered-count").textContent = `Đã chọn: ${answeredCount}/${state.examItems.length}`;
+  function buildExamLegendHtml() {
+    if (state.examGradingMode === "instant") {
+      return `
+        <span><i class="dot dot-unseen"></i> Chưa làm</span>
+        <span><i class="dot dot-correct"></i> Đúng</span>
+        <span><i class="dot dot-wrong"></i> Sai</span>
+        <span><i class="dot dot-current"></i> Đang xem</span>
+      `;
+    }
+    return `
+      <span><i class="dot dot-unseen"></i> Chưa làm</span>
+      <span><i class="dot dot-answered"></i> Đã chọn</span>
+      <span><i class="dot dot-current"></i> Đang xem</span>
+    `;
+  }
+
+  function renderExamGridInto(containerId, scrollCurrent) {
+    const grid = $(containerId);
+    if (!grid) return;
+    const isInstant = state.examGradingMode === "instant";
 
     grid.innerHTML = "";
     state.examItems.forEach((it, idx) => {
+      const q = state.questionsById.get(it.qid);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "map-cell";
-      if (it.selectedKey !== null) btn.classList.add("answered");
-      if (idx === state.examIndex) btn.classList.add("current");
+      btn.className = "gplx-cell";
+      if (it.selectedKey !== null) {
+        if (isInstant) {
+          btn.classList.add(it.selectedKey === q?.answer ? "status-correct" : "status-wrong");
+        } else {
+          btn.classList.add("status-selected");
+        }
+      }
+      if (idx === state.examIndex) {
+        btn.classList.add("current");
+      }
       btn.textContent = String(idx + 1);
+      btn.title = `Câu ${idx + 1}`;
       btn.addEventListener("click", () => {
         state.examIndex = idx;
         renderExamMinimap();
         renderExamCard();
+        if (containerId === "exam-minimap-mobile") {
+          closeExamMobileMap();
+        }
       });
       grid.appendChild(btn);
     });
+
+    if (scrollCurrent) {
+      grid.querySelector(".gplx-cell.current")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    }
+  }
+
+  function renderExamMinimap() {
+    const total = state.examItems.length || 50;
+    let answeredCount = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+
+    for (const it of state.examItems) {
+      if (it.selectedKey !== null) {
+        answeredCount++;
+        const q = state.questionsById.get(it.qid);
+        if (q && it.selectedKey === q.answer) {
+          correctCount++;
+        } else {
+          wrongCount++;
+        }
+      }
+    }
+
+    const isInstant = state.examGradingMode === "instant";
+    $("exam-answered-count").textContent = `Đã chọn: ${answeredCount}/${total}`;
+    $("exam-map-progress").textContent = `${answeredCount}/${total}`;
+
+    const instantBadge = $("exam-instant-stats");
+    if (isInstant) {
+      const score10 = ((correctCount / total) * 10).toFixed(2);
+      instantBadge.textContent = `Đúng ${correctCount} • Sai ${wrongCount} • ${score10}/10`;
+      instantBadge.hidden = false;
+      $("exam-map-stats-mobile").textContent = `Đã làm ${answeredCount}/${total} • Đúng ${correctCount} • Sai ${wrongCount} • ${score10}/10`;
+    } else {
+      instantBadge.hidden = true;
+      $("exam-map-stats-mobile").textContent = `Đã chọn: ${answeredCount}/${total}`;
+    }
+
+    const legendHtml = buildExamLegendHtml();
+    $("exam-map-legend-desktop").innerHTML = legendHtml;
+    $("exam-map-legend-mobile").innerHTML = legendHtml;
+
+    renderExamGridInto("exam-minimap", true);
+    if (!$("exam-map-drawer-backdrop").hidden) {
+      renderExamGridInto("exam-minimap-mobile", true);
+    }
+  }
+
+  function renderExamExplanation(q, show) {
+    const box = $("exam-explain-box");
+    if (!show || !q) {
+      box.hidden = true;
+      return;
+    }
+
+    const exp = state.explanationsById[q.id];
+    const card = state.theoryById.get(q.theory_id);
+    const kwEl = $("exam-explain-keywords");
+    const trapEl = $("exam-explain-trap");
+
+    if (exp && exp.why) {
+      $("exam-explain-title").textContent = `Giải thích câu ${q.number} (Chương ${q.chapter})`;
+      $("exam-explain-body").textContent = exp.why;
+      kwEl.innerHTML = exp.tip
+        ? `<span class="keyword-chip">⚡ Chốt nhanh: ${escapeHtml(exp.tip)}</span>`
+        : "";
+      if (exp.warn) {
+        trapEl.innerHTML = `⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}`;
+        trapEl.hidden = false;
+      } else {
+        trapEl.hidden = true;
+      }
+    } else if (card) {
+      $("exam-explain-title").textContent = card.title;
+      $("exam-explain-body").textContent = card.summary;
+      kwEl.innerHTML = (card.keywords || [])
+        .map((kw) => `<span class="keyword-chip">${escapeHtml(kw)}</span>`)
+        .join("");
+      if (card.trap) {
+        trapEl.innerHTML = `⚠️ <strong>Bẫy hay nhầm:</strong> ${escapeHtml(card.trap)}`;
+        trapEl.hidden = false;
+      } else {
+        trapEl.hidden = true;
+      }
+    } else {
+      $("exam-explain-title").textContent = `Đáp án đúng: ${q.answer}`;
+      $("exam-explain-body").textContent = `${q.answer}. ${q.options[q.answer] || ""}`;
+      kwEl.innerHTML = "";
+      trapEl.hidden = true;
+    }
+    box.hidden = false;
+  }
+
+  function handleExamAnswer(origKey) {
+    if (state.examStatus !== "active") return;
+    const item = state.examItems[state.examIndex];
+    if (!item) return;
+
+    const isInstant = state.examGradingMode === "instant";
+    if (isInstant && item.selectedKey !== null) {
+      return; // Locked after first choice in instant grading mode
+    }
+
+    item.selectedKey = origKey;
+    renderExamMinimap();
+    renderExamCard();
+
+    if (isInstant) {
+      $("exam-question-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   function renderExamCard() {
     const item = state.examItems[state.examIndex];
     if (!item) return;
     const q = state.questionsById.get(item.qid);
+    const isInstant = state.examGradingMode === "instant";
+    const isLocked = isInstant && item.selectedKey !== null;
 
     $("exam-pos").textContent = `Câu ${state.examIndex + 1} / ${state.examItems.length}`;
     $("exam-qid").textContent = `Chương ${q.chapter}`;
@@ -1309,20 +1496,27 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "option-btn";
-      if (item.selectedKey === origKey) {
+      btn.disabled = isLocked;
+
+      if (isLocked) {
+        if (origKey === q.answer) {
+          btn.classList.add("correct");
+        } else if (origKey === item.selectedKey) {
+          btn.classList.add("wrong");
+        }
+      } else if (item.selectedKey === origKey) {
         btn.classList.add("selected");
       }
+
       btn.innerHTML = `
         <span class="option-key">${displayLetter(idx)}</span>
         <span class="option-text">${escapeHtml(q.options[origKey])}</span>
       `;
-      btn.addEventListener("click", () => {
-        item.selectedKey = origKey;
-        renderExamMinimap();
-        renderExamCard();
-      });
+      btn.addEventListener("click", () => handleExamAnswer(origKey));
       optsEl.appendChild(btn);
     });
+
+    renderExamExplanation(q, isLocked);
 
     $("btn-exam-prev").disabled = state.examIndex === 0;
     $("btn-exam-next").disabled = state.examIndex >= state.examItems.length - 1;
@@ -1340,6 +1534,7 @@
     }
 
     stopExamTimer();
+    closeExamMobileMap();
     state.examStatus = "finished";
 
     let correctCount = 0;
@@ -1443,17 +1638,79 @@
       .join("");
   }
 
-  // ---------------- EXPORT / IMPORT / RESET ----------------
-  function exportProgress() {
-    closeDataMenu();
-    flushPersonalNoteSave();
-    const payload = {
+  // ---------------- EXPORT / IMPORT / RESET & CLOUD SYNC ----------------
+  function countAnsweredProgress(progressMap = state.progress) {
+    if (!progressMap || typeof progressMap !== "object") return 0;
+    let count = 0;
+    for (const p of Object.values(progressMap)) {
+      if (p && (p.status === "correct" || p.status === "wrong")) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  function buildExportPayload() {
+    return {
       version: 3,
       exportedAt: new Date().toISOString(),
       progress: state.progress,
       lastPosition: state.lastPosition,
       notes: state.notes,
+      settings: {
+        requeueEnabled: state.requeueEnabled,
+        highlightEnabled: state.highlightEnabled,
+      },
     };
+  }
+
+  function applyPayloadData(parsed) {
+    const incoming = parsed && parsed.progress && typeof parsed.progress === "object" ? parsed.progress : parsed;
+    if (!incoming || typeof incoming !== "object") {
+      throw new Error("Invalid format");
+    }
+
+    state.suppressAutoSync = true;
+    try {
+      state.progress = migrateProgressMap(incoming);
+      if (parsed && parsed.lastPosition && typeof parsed.lastPosition === "object") {
+        state.lastPosition = {
+          ALL: parsed.lastPosition.ALL || null,
+          C1: parsed.lastPosition.C1 || null,
+          C2: parsed.lastPosition.C2 || null,
+          C3: parsed.lastPosition.C3 || null,
+        };
+        saveLastPosition();
+      }
+      if (parsed && parsed.notes && typeof parsed.notes === "object" && !Array.isArray(parsed.notes)) {
+        state.notes = sanitizeNotesMap(parsed.notes);
+        saveNotes();
+      }
+      if (parsed && parsed.settings && typeof parsed.settings === "object") {
+        if (typeof parsed.settings.requeueEnabled === "boolean") {
+          state.requeueEnabled = parsed.settings.requeueEnabled;
+          const reqEl = $("opt-requeue");
+          if (reqEl) reqEl.checked = state.requeueEnabled;
+        }
+        if (typeof parsed.settings.highlightEnabled === "boolean") {
+          state.highlightEnabled = parsed.settings.highlightEnabled;
+          const hlEl = $("opt-highlight-kw");
+          if (hlEl) hlEl.checked = state.highlightEnabled;
+        }
+        saveStudyPrefs();
+      }
+      saveProgress();
+      buildStudyQueue();
+      if (state.activeTab === "speed") renderSpeedList();
+    } finally {
+      state.suppressAutoSync = false;
+    }
+  }
+
+  function exportProgress() {
+    closeDataMenu();
+    flushPersonalNoteSave();
+    const payload = buildExportPayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1469,27 +1726,9 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        const incoming = parsed && parsed.progress && typeof parsed.progress === "object" ? parsed.progress : parsed;
-        if (!incoming || typeof incoming !== "object") {
-          throw new Error("Invalid format");
-        }
-        state.progress = migrateProgressMap(incoming);
-        if (parsed && parsed.lastPosition && typeof parsed.lastPosition === "object") {
-          state.lastPosition = {
-            ALL: parsed.lastPosition.ALL || null,
-            C1: parsed.lastPosition.C1 || null,
-            C2: parsed.lastPosition.C2 || null,
-            C3: parsed.lastPosition.C3 || null,
-          };
-          saveLastPosition();
-        }
-        if (parsed && parsed.notes && typeof parsed.notes === "object" && !Array.isArray(parsed.notes)) {
-          state.notes = sanitizeNotesMap(parsed.notes);
-          saveNotes();
-        }
-        saveProgress();
-        buildStudyQueue();
-        if (state.activeTab === "speed") renderSpeedList();
+        applyPayloadData(parsed);
+        touchLocalUpdatedAt();
+        scheduleAutoPush();
         alert("Đã nhập và chuẩn hóa tiến độ thành công!");
       } catch {
         alert("File JSON không hợp lệ. Vui lòng chọn đúng file đã Export từ ứng dụng.");
@@ -1509,6 +1748,218 @@
     saveProgress();
     buildStudyQueue();
     if (state.activeTab === "speed") renderSpeedList();
+  }
+
+  function getSyncApi() {
+    return window.TrietSync || null;
+  }
+
+  function formatHHmm(ts) {
+    try {
+      return new Date(ts).toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function formatSyncCompareTime(ts) {
+    const num = Number(ts);
+    if (!Number.isFinite(num) || num <= 0) return "Chưa rõ thời gian";
+    try {
+      return new Date(num).toLocaleString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+    } catch {
+      return "Chưa rõ thời gian";
+    }
+  }
+
+  function setSyncStatus(text, tone = "muted") {
+    const el = $("sync-status");
+    if (!el) return;
+    el.textContent = text;
+    el.className = `sync-status is-${tone}`;
+  }
+
+  function initSyncUI() {
+    const api = getSyncApi();
+    const input = $("sync-code-input");
+    const pullBtn = $("btn-sync-pull");
+    const pushBtn = $("btn-sync-push");
+    if (!input || !pullBtn || !pushBtn) return;
+
+    if (!api || !api.isConfigured()) {
+      pullBtn.disabled = true;
+      pushBtn.disabled = true;
+      setSyncStatus("Chưa cấu hình", "muted");
+      return;
+    }
+
+    pullBtn.disabled = false;
+    pushBtn.disabled = false;
+
+    const savedCode = api.getSavedCode();
+    if (savedCode && !input.value) {
+      input.value = savedCode;
+    }
+    const check = api.validateCode(input.value);
+    setSyncStatus(check.valid ? "Sẵn sàng" : "Chưa bật", "muted");
+  }
+
+  function scheduleAutoPush() {
+    if (state.suppressAutoSync) return;
+    const api = getSyncApi();
+    if (!api || !api.isConfigured()) return;
+
+    const raw = $("sync-code-input")?.value || api.getSavedCode();
+    const check = api.validateCode(raw);
+    if (!check.valid) return;
+
+    if (state.syncAutoTimer !== null) {
+      clearTimeout(state.syncAutoTimer);
+    }
+    state.syncAutoTimer = setTimeout(() => {
+      state.syncAutoTimer = null;
+      pushToCloud(check.code, true);
+    }, 2500);
+  }
+
+  async function pushToCloud(rawCode, isAuto = false) {
+    const api = getSyncApi();
+    if (!api || !api.isConfigured()) {
+      if (!isAuto) setSyncStatus("Chưa cấu hình", "muted");
+      return;
+    }
+
+    flushPersonalNoteSave();
+    const check = api.validateCode(rawCode);
+    if (!check.valid) {
+      if (!isAuto) setSyncStatus(check.error, "err");
+      return;
+    }
+
+    if (state.syncBusy) return;
+    state.syncBusy = true;
+    api.setSavedCode(check.code);
+    if ($("sync-code-input")) $("sync-code-input").value = check.code;
+    setSyncStatus("Đang đồng bộ...", "busy");
+
+    try {
+      const updatedAt = state.localUpdatedAt || Date.now();
+      const res = await api.upsertRoom(check.code, {
+        answeredCount: countAnsweredProgress(),
+        updatedAt,
+        payload: buildExportPayload(),
+      });
+      if (!res.ok) {
+        setSyncStatus("Lỗi mạng", "err");
+      } else {
+        setSyncStatus(`Đã lưu ${formatHHmm(Date.now())}`, "ok");
+      }
+    } catch {
+      setSyncStatus("Lỗi mạng", "err");
+    } finally {
+      state.syncBusy = false;
+    }
+  }
+
+  function closeSyncConflictModal() {
+    $("sync-conflict-backdrop").hidden = true;
+    state.pendingCloudRoom = null;
+  }
+
+  async function connectAndPullRoom() {
+    const api = getSyncApi();
+    if (!api || !api.isConfigured()) {
+      setSyncStatus("Chưa cấu hình", "muted");
+      return;
+    }
+
+    flushPersonalNoteSave();
+    const input = $("sync-code-input");
+    const check = api.validateCode(input?.value || "");
+    if (!check.valid) {
+      setSyncStatus(check.error, "err");
+      return;
+    }
+
+    if (state.syncBusy) return;
+    state.syncBusy = true;
+    api.setSavedCode(check.code);
+    if (input) input.value = check.code;
+    setSyncStatus("Đang đồng bộ...", "busy");
+
+    try {
+      const res = await api.fetchRoom(check.code);
+      if (!res.ok) {
+        setSyncStatus("Lỗi mạng", "err");
+        return;
+      }
+
+      if (!res.data) {
+        state.syncBusy = false;
+        await pushToCloud(check.code, false);
+        return;
+      }
+
+      const row = res.data;
+      const cloudCount =
+        Number.isFinite(Number(row.answered_count))
+          ? Number(row.answered_count)
+          : countAnsweredProgress(row.payload?.progress || row.payload);
+      const localCount = countAnsweredProgress();
+
+      state.pendingCloudRoom = { code: check.code, row };
+      $("sync-cloud-count").textContent = `${cloudCount} câu đã làm`;
+      $("sync-cloud-time").textContent = `Cập nhật: ${formatSyncCompareTime(row.updated_at)}`;
+      $("sync-local-count").textContent = `${localCount} câu đã làm`;
+      $("sync-local-time").textContent = state.localUpdatedAt
+        ? `Cập nhật: ${formatSyncCompareTime(state.localUpdatedAt)}`
+        : "Chưa có thay đổi cục bộ";
+
+      $("sync-conflict-backdrop").hidden = false;
+      setSyncStatus("Chờ xác nhận", "busy");
+    } catch {
+      setSyncStatus("Lỗi mạng", "err");
+    } finally {
+      state.syncBusy = false;
+    }
+  }
+
+  function applyCloudRoom() {
+    const pending = state.pendingCloudRoom;
+    if (!pending?.row) {
+      closeSyncConflictModal();
+      return;
+    }
+
+    try {
+      const row = pending.row;
+      if (row.payload && typeof row.payload === "object") {
+        applyPayloadData(row.payload);
+      }
+      touchLocalUpdatedAt(Number(row.updated_at) || Date.now());
+      closeSyncConflictModal();
+      setSyncStatus(`Đã tải ${formatHHmm(Date.now())}`, "ok");
+    } catch {
+      closeSyncConflictModal();
+      setSyncStatus("Dữ liệu Cloud lỗi", "err");
+    }
+  }
+
+  async function pushLocalOverCloud() {
+    const pending = state.pendingCloudRoom;
+    const code = pending?.code || $("sync-code-input")?.value || "";
+    closeSyncConflictModal();
+    await pushToCloud(code, false);
   }
 
   // ---------------- PHASE 3: GEMINI AI CONFIG & SMART CALLER ----------------
@@ -2367,7 +2818,9 @@
     return (
       !$("ai-config-backdrop").hidden ||
       !$("ai-diag-backdrop").hidden ||
-      !$("map-drawer-backdrop").hidden
+      !$("map-drawer-backdrop").hidden ||
+      !$("exam-map-drawer-backdrop").hidden ||
+      !$("sync-conflict-backdrop").hidden
     );
   }
 
@@ -2382,15 +2835,20 @@
       Boolean(activeEl?.isContentEditable);
 
     if (e.key === "Escape") {
-      if (activeEl && activeEl.id === "study-note-input") {
+      if (isEditing && activeEl && typeof activeEl.blur === "function") {
         e.preventDefault();
         activeEl.blur();
         return;
       }
       closeDataMenu();
       closeMobileMap();
+      closeExamMobileMap();
       closeAiConfigModal();
       closeAiDiagModal();
+      if (!$("sync-conflict-backdrop").hidden) {
+        closeSyncConflictModal();
+        setSyncStatus("Sẵn sàng", "muted");
+      }
       return;
     }
 
@@ -2452,9 +2910,7 @@
         const idx = optIdxMap[key];
         if (idx < item.optionOrder.length) {
           e.preventDefault();
-          item.selectedKey = item.optionOrder[idx];
-          renderExamMinimap();
-          renderExamCard();
+          handleExamAnswer(item.optionOrder[idx]);
         }
         return;
       }
@@ -2532,10 +2988,12 @@
     // Study Toggles
     $("opt-shuffle-q").addEventListener("change", (e) => {
       state.shuffleQuestions = e.target.checked;
+      e.target.blur();
       buildStudyQueue();
     });
     $("opt-shuffle-a").addEventListener("change", (e) => {
       state.shuffleOptions = e.target.checked;
+      e.target.blur();
       // Preserve current question position when toggling option shuffle
       for (const item of state.studyQueue) {
         if (item.selectedKey === null) {
@@ -2553,6 +3011,7 @@
     });
     $("opt-requeue").addEventListener("change", (e) => {
       state.requeueEnabled = e.target.checked;
+      e.target.blur();
       saveStudyPrefs();
       if (!state.requeueEnabled) {
         resetRequeue();
@@ -2561,6 +3020,7 @@
     });
     $("opt-highlight-kw").addEventListener("change", (e) => {
       state.highlightEnabled = e.target.checked;
+      e.target.blur();
       saveStudyPrefs();
       renderStudyCard();
     });
@@ -2681,7 +3141,7 @@
       renderSpeedList();
     });
 
-    // Mock Exam Mode Pills & Actions
+    // Mock Exam Mode & Grading Pills & Actions
     $("exam-mode-pills").addEventListener("click", (e) => {
       const btn = e.target.closest(".exam-mode-btn");
       if (!btn) return;
@@ -2689,6 +3149,25 @@
       $("exam-mode-pills")
         .querySelectorAll(".exam-mode-btn")
         .forEach((b) => b.classList.toggle("active", b === btn));
+    });
+
+    $("exam-grading-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".exam-mode-btn");
+      if (!btn) return;
+      state.examGradingMode = btn.dataset.grading === "instant" ? "instant" : "defer";
+      $("exam-grading-pills")
+        .querySelectorAll(".exam-mode-btn")
+        .forEach((b) => {
+          const isActive = b === btn;
+          b.classList.toggle("active", isActive);
+          b.setAttribute("aria-checked", String(isActive));
+        });
+    });
+
+    $("btn-open-exam-map-mobile").addEventListener("click", openExamMobileMap);
+    $("btn-close-exam-map-mobile").addEventListener("click", closeExamMobileMap);
+    $("exam-map-drawer-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("exam-map-drawer-backdrop")) closeExamMobileMap();
     });
 
     $("btn-start-exam").addEventListener("click", startMockExam);
@@ -2757,7 +3236,6 @@
 
     // Phase 3: AI Weakness Diagnosis Modal
     $("btn-ai-diag-study").addEventListener("click", () => runAiDiagnosis("study"));
-    $("btn-ai-diag-mobile").addEventListener("click", () => runAiDiagnosis("study"));
     $("btn-ai-diag-exam").addEventListener("click", () => runAiDiagnosis("exam"));
     $("btn-close-ai-diag").addEventListener("click", closeAiDiagModal);
     $("ai-diag-backdrop").addEventListener("click", (e) => {
@@ -2774,8 +3252,57 @@
     // Phase 3: Ask Deeper in Study Explanation Box
     $("btn-ai-ask-deeper").addEventListener("click", handleAskDeeper);
 
-    // Global keyboard shortcuts
-    document.addEventListener("keydown", handleKeydown);
+    // Supabase Room Sync
+    $("btn-sync-pull").addEventListener("click", connectAndPullRoom);
+    $("btn-sync-push").addEventListener("click", () => {
+      pushToCloud($("sync-code-input").value, false);
+    });
+    $("sync-code-input").addEventListener("input", (e) => {
+      const api = getSyncApi();
+      if (!api || !api.isConfigured()) return;
+      const check = api.validateCode(e.target.value);
+      if (check.valid) {
+        api.setSavedCode(check.code);
+        setSyncStatus("Sẵn sàng", "muted");
+      } else if (!e.target.value.trim()) {
+        api.setSavedCode("");
+        setSyncStatus("Chưa bật", "muted");
+      }
+    });
+    $("sync-code-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        connectAndPullRoom();
+      }
+    });
+    $("btn-close-sync-conflict").addEventListener("click", () => {
+      closeSyncConflictModal();
+      setSyncStatus("Sẵn sàng", "muted");
+    });
+    $("btn-sync-conflict-cancel").addEventListener("click", () => {
+      closeSyncConflictModal();
+      setSyncStatus("Sẵn sàng", "muted");
+    });
+    $("sync-conflict-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("sync-conflict-backdrop")) {
+        closeSyncConflictModal();
+        setSyncStatus("Sẵn sàng", "muted");
+      }
+    });
+    $("btn-sync-use-cloud").addEventListener("click", applyCloudRoom);
+    $("btn-sync-use-local").addEventListener("click", pushLocalOverCloud);
+    window.addEventListener("triet-sync-ready", initSyncUI);
+
+    // Auto-blur clicked buttons so Space/Enter never re-triggers the last clicked button
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (btn && typeof btn.blur === "function") {
+        btn.blur();
+      }
+    });
+
+    // Global keyboard shortcuts attached to window
+    window.addEventListener("keydown", handleKeydown);
   }
 
   // ---------------- BOOTSTRAP ----------------
@@ -2786,6 +3313,7 @@
     loadNotes();
     loadAiConfig();
     bindEvents();
+    initSyncUI();
 
     try {
       const [qRes, tRes, eRes] = await Promise.all([

@@ -41,6 +41,15 @@
         </div>
       </div>
 
+      <div class="sync-bar" aria-label="Đồng bộ tiến độ đám mây">
+        <label for="sync-code-input" class="sync-label">☁️ Đồng bộ:</label>
+        <input type="text" id="sync-code-input" class="sync-input" placeholder="Mã phòng (≥6 ký tự)..."
+          autocomplete="off" spellcheck="false" aria-label="Mã đồng bộ phòng học">
+        <button id="btn-sync-pull" class="btn-secondary btn-xs" type="button">Kết nối / Tải về</button>
+        <button id="btn-sync-push" class="btn-ghost btn-xs" type="button">Lưu ngay</button>
+        <span id="sync-status" class="sync-status is-muted">Chưa bật</span>
+      </div>
+
       <div class="progress-wrap">
         <div class="progress-meta">
           <span id="mastered-text">Đúng 0/511 câu (Đã thuộc 0)</span>
@@ -72,11 +81,11 @@
 
     <!-- MAIN CONTENT -->
     <main id="main-content" class="main-content" hidden>
-      <!-- ================= TAB 1: STUDY MODE (GPLX MAP + FILTERS) ================= -->
+      <!-- ================= TAB 1: STUDY MODE (3-COL DESKTOP + GPLX MAP) ================= -->
       <section id="tab-study" class="tab-panel active">
         <div class="study-layout">
-          <!-- LEFT COLUMN: CONTROLS + QUESTION CARD + HINT/EXPLANATION -->
-          <div class="study-main">
+          <!-- LEFT COLUMN: FILTERS & TOGGLES -->
+          <aside class="study-left-sidebar" aria-label="Bộ lọc và tùy chọn">
             <div class="card controls-card">
               <div class="filter-group">
                 <span class="filter-label">Phạm vi</span>
@@ -117,15 +126,21 @@
                   <input type="checkbox" id="opt-highlight-kw" checked>
                   <span>Highlight từ khóa</span>
                 </label>
-                <button id="btn-ai-diag-mobile" class="btn-ai btn-mobile-map" type="button">
-                  📊 AI Chẩn đoán
+              </div>
+
+              <div class="controls-actions">
+                <button id="btn-ai-diag-study" class="btn-ai btn-ai-block" type="button">
+                  📊 AI Chẩn đoán điểm yếu
                 </button>
                 <button id="btn-open-map-mobile" class="btn-secondary btn-mobile-map" type="button">
                   🗺️ Lưới câu hỏi
                 </button>
               </div>
             </div>
+          </aside>
 
+          <!-- CENTER COLUMN: QUESTION CARD + HINT/EXPLANATION -->
+          <div class="study-main">
             <div id="study-empty" class="card empty-card" hidden>
               <h3>🎉 Không còn câu nào trong bộ lọc hiện tại!</h3>
               <p id="study-empty-msg">Hãy đổi bộ lọc trạng thái về "Tất cả" hoặc chọn chương khác để tiếp tục ôn tập.
@@ -134,7 +149,7 @@
             </div>
 
             <div id="study-card-wrap">
-              <article class="card question-card">
+              <article id="study-question-card" class="card question-card">
                 <div class="q-header">
                   <div class="q-badges">
                     <span id="study-pos" class="badge badge-neutral">1 / 511</span>
@@ -222,9 +237,6 @@
                 <span id="gplx-filter-count" class="muted-small">511 câu</span>
               </div>
               <div id="gplx-stats-desktop" class="gplx-stats">Đã làm 0/511 • Đúng 0 • Sai 0</div>
-              <button id="btn-ai-diag-study" class="btn-ai btn-ai-block" type="button">
-                📊 AI Chẩn đoán điểm yếu
-              </button>
               <div class="gplx-legend">
                 <span><i class="dot dot-unseen"></i> Chưa làm</span>
                 <span><i class="dot dot-correct"></i> Đúng</span>
@@ -260,13 +272,14 @@
       </section>
 
       <!-- ================= TAB 3: MOCK EXAM (50 QUESTIONS / 40 MIN) ================= -->
-      <section id="tab-exam" class="tab-panel single-col" hidden>
-        <!-- Exam Intro (2 Modes) -->
-        <div id="exam-intro" class="card exam-intro-card">
+      <section id="tab-exam" class="tab-panel" hidden>
+        <!-- Exam Intro (Modes & Grading) -->
+        <div id="exam-intro" class="card exam-intro-card single-col">
           <h2>⏱️ Thi thử 50 câu / 40 phút</h2>
-          <p class="muted-text">Chọn chế độ đề thi. Nộp bài mới chấm điểm, tự động đồng bộ đúng/sai vào tiến độ và mở
-            giải thích cho từng câu.</p>
+          <p class="muted-text">Chọn phạm vi đề và chế độ chấm điểm. Kết quả tự động đồng bộ vào tiến độ ôn tập và mở
+            giải thích chi tiết.</p>
 
+          <div class="exam-section-label">Phạm vi đề thi</div>
           <div class="exam-mode-grid" id="exam-mode-pills">
             <button type="button" class="exam-mode-btn active" data-mode="full">
               <strong>Full 3 chương</strong>
@@ -286,59 +299,92 @@
             </button>
           </div>
 
+          <div class="exam-grading-wrap">
+            <div class="exam-section-label">Chế độ chấm điểm</div>
+            <div class="exam-grading-grid" id="exam-grading-pills" role="radiogroup" aria-label="Chế độ chấm điểm">
+              <button type="button" class="exam-mode-btn active" data-grading="defer" aria-checked="true">
+                <strong>📝 Nộp bài mới chấm</strong>
+                <span>Thi như thật — có thể đổi đáp án trước khi nộp bài</span>
+              </button>
+              <button type="button" class="exam-mode-btn" data-grading="instant" aria-checked="false">
+                <strong>⚡ Chấm điểm ngay từng câu</strong>
+                <span>Chọn xong khóa câu, tô đúng/sai, xem giải thích &amp; điểm tạm tính ngay</span>
+              </button>
+            </div>
+          </div>
+
           <button id="btn-start-exam" class="btn-primary btn-lg">Bắt đầu làm bài</button>
         </div>
 
         <!-- Exam Active -->
         <div id="exam-active" hidden>
-          <div class="card exam-topbar">
-            <div class="exam-timer-wrap">
-              <span class="muted-text">Thời gian còn lại:</span>
-              <strong id="exam-timer" class="exam-timer">40:00</strong>
-            </div>
-            <div class="exam-progress-info">
-              <span id="exam-mode-label" class="badge badge-chapter">Full 3 chương</span>
-              <span id="exam-answered-count">Đã chọn: 0/50</span>
-              <button id="btn-submit-exam" class="btn-primary">Nộp bài</button>
-            </div>
-          </div>
-
-          <!-- Mini-map 50 cells -->
-          <div class="card minimap-card">
-            <div class="minimap-header">
-              <span>Bảng câu hỏi (nhấn số để nhảy nhanh)</span>
-              <span class="minimap-legend">
-                <i class="dot dot-answered"></i> Đã làm
-                <i class="dot dot-current"></i> Đang xem
-              </span>
-            </div>
-            <div id="exam-minimap" class="minimap-grid"></div>
-          </div>
-
-          <!-- Active Exam Question Card -->
-          <article class="card question-card">
-            <div class="q-header">
-              <div class="q-badges">
-                <span id="exam-pos" class="badge badge-neutral">Câu 1 / 50</span>
-                <span id="exam-qid" class="badge badge-chapter">Chương 1</span>
+          <div class="exam-active-layout">
+            <div class="exam-main">
+              <div class="card exam-topbar">
+                <div class="exam-timer-wrap">
+                  <span class="muted-text">Thời gian:</span>
+                  <strong id="exam-timer" class="exam-timer">40:00</strong>
+                </div>
+                <div class="exam-progress-info">
+                  <span id="exam-mode-label" class="badge badge-chapter">Full 3 chương</span>
+                  <span id="exam-answered-count">Đã chọn: 0/50</span>
+                  <span id="exam-instant-stats" class="badge badge-neutral exam-instant-stats" hidden>Đúng 0 • Sai 0 • 0.00/10</span>
+                  <button id="btn-open-exam-map-mobile" class="btn-secondary btn-mobile-map" type="button">
+                    🗺️ Lưới 50 câu
+                  </button>
+                  <button id="btn-submit-exam" class="btn-primary">Nộp bài</button>
+                </div>
               </div>
-            </div>
-            <h2 id="exam-question-text" class="question-text"></h2>
-            <div id="exam-options" class="options-list" role="radiogroup"></div>
-            <div class="card-footer-actions">
-              <button id="btn-exam-prev" class="btn-secondary">← Câu trước</button>
-              <button id="btn-exam-next" class="btn-primary">Câu tiếp →</button>
-            </div>
-          </article>
 
-          <p class="kbd-hints">
-            Phím tắt: <kbd>1</kbd>–<kbd>4</kbd> hoặc <kbd>A</kbd>–<kbd>D</kbd> chọn đáp án •
-            <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Enter</kbd> chuyển câu
-          </p>
+              <!-- Active Exam Question Card -->
+              <article id="exam-question-card" class="card question-card">
+                <div class="q-header">
+                  <div class="q-badges">
+                    <span id="exam-pos" class="badge badge-neutral">Câu 1 / 50</span>
+                    <span id="exam-qid" class="badge badge-chapter">Chương 1</span>
+                  </div>
+                </div>
+                <h2 id="exam-question-text" class="question-text"></h2>
+                <div id="exam-options" class="options-list" role="radiogroup"></div>
+                <div class="card-footer-actions">
+                  <button id="btn-exam-prev" class="btn-secondary">← Câu trước</button>
+                  <button id="btn-exam-next" class="btn-primary">Câu tiếp →</button>
+                </div>
+              </article>
+
+              <!-- Instant Grading Explanation Box -->
+              <section id="exam-explain-box" class="card theory-card" hidden>
+                <div class="theory-header">
+                  <span class="theory-tag">📚 Giải thích &amp; Từ khóa phản xạ</span>
+                  <strong id="exam-explain-title" class="theory-title"></strong>
+                </div>
+                <p id="exam-explain-body" class="theory-summary"></p>
+                <div id="exam-explain-keywords" class="keyword-chips"></div>
+                <div id="exam-explain-trap" class="theory-trap" hidden></div>
+              </section>
+
+              <p class="kbd-hints">
+                Phím tắt: <kbd>1</kbd>–<kbd>4</kbd> hoặc <kbd>A</kbd>–<kbd>D</kbd> chọn đáp án •
+                <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Enter</kbd> chuyển câu
+              </p>
+            </div>
+
+            <!-- RIGHT SIDEBAR (DESKTOP >= 960px): 50-QUESTION GRID -->
+            <aside class="exam-sidebar" aria-label="Lưới 50 câu thi thử">
+              <div class="card gplx-card">
+                <div class="gplx-head">
+                  <strong>Lưới 50 câu</strong>
+                  <span id="exam-map-progress" class="muted-small">0/50</span>
+                </div>
+                <div id="exam-map-legend-desktop" class="gplx-legend"></div>
+                <div id="exam-minimap" class="gplx-grid exam-gplx-grid"></div>
+              </div>
+            </aside>
+          </div>
         </div>
 
         <!-- Exam Results -->
-        <div id="exam-result" hidden>
+        <div id="exam-result" class="single-col" hidden>
           <div class="card result-summary-card">
             <div class="result-score-row">
               <div>
@@ -468,6 +514,55 @@
     </div>
   </div>
 
+  <!-- MOBILE MOCK EXAM 50-QUESTION DRAWER -->
+  <div id="exam-map-drawer-backdrop" class="drawer-backdrop" hidden>
+    <div id="exam-map-drawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label="Lưới 50 câu thi thử">
+      <div class="drawer-head">
+        <strong>🗺️ Lưới 50 câu thi thử</strong>
+        <button id="btn-close-exam-map-mobile" class="icon-btn" aria-label="Đóng">✕</button>
+      </div>
+      <div id="exam-map-stats-mobile" class="gplx-stats">Đã chọn: 0/50</div>
+      <div id="exam-map-legend-mobile" class="gplx-legend"></div>
+      <div id="exam-minimap-mobile" class="gplx-grid exam-gplx-grid gplx-grid-mobile"></div>
+    </div>
+  </div>
+
+  <!-- SUPABASE SYNC CONFLICT MODAL -->
+  <div id="sync-conflict-backdrop" class="modal-backdrop" hidden>
+    <div id="sync-conflict-modal" class="modal-panel" role="dialog" aria-modal="true"
+      aria-labelledby="sync-conflict-title">
+      <div class="modal-head">
+        <h3 id="sync-conflict-title">☁️ Phòng học đã có dữ liệu trên Cloud</h3>
+        <button id="btn-close-sync-conflict" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted-text" style="margin-top: 0;">
+          Hãy so sánh tiến độ giữa <strong>Cloud</strong> và <strong>Máy hiện tại</strong> để tránh ghi đè nhầm dữ liệu.
+        </p>
+        <div class="sync-compare-grid">
+          <div class="sync-compare-card">
+            <div class="sync-compare-title">☁️ Trên Cloud</div>
+            <div id="sync-cloud-count" class="sync-compare-count">0 câu đã làm</div>
+            <div id="sync-cloud-time" class="sync-compare-time">—</div>
+          </div>
+          <div class="sync-compare-card">
+            <div class="sync-compare-title">💻 Máy hiện tại</div>
+            <div id="sync-local-count" class="sync-compare-count">0 câu đã làm</div>
+            <div id="sync-local-time" class="sync-compare-time">—</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot modal-foot-between">
+        <button id="btn-sync-conflict-cancel" class="btn-ghost" type="button">Hủy</button>
+        <div class="modal-foot-group">
+          <button id="btn-sync-use-local" class="btn-secondary" type="button">⬆️ Đẩy dữ liệu máy này lên Cloud</button>
+          <button id="btn-sync-use-cloud" class="btn-primary" type="button">⬇️ Tải từ Cloud về máy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./sync.js"></script>
   <script src="./app.js" defer></script>
 </body>
 
