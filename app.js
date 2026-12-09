@@ -177,6 +177,7 @@
     questionsById: new Map(),
     theoryById: new Map(),
     explanationsById: {}, // Phase 2 slot: { [qid]: { why, tip, hint? } }
+    profiles: [],
     progress: {}, // { [qid]: { status: 'unseen'|'correct'|'wrong', streak, wrongCount, mastered } }
     lastPosition: { ALL: null, C1: null, C2: null, C3: null },
     activeTab: "study",
@@ -203,7 +204,8 @@
     speedLimit: 60,
 
     // Mock Exam state
-    examMode: "full", // 'full' | '1' | '2' | '3'
+    examChapters: [1, 2, 3],
+    examActiveLabel: "Full 3 chương (50 câu)",
     examGradingMode: "defer", // 'defer' | 'instant'
     examStatus: "idle", // 'idle' | 'active' | 'finished'
     examItems: [], // [{ qid, optionOrder, selectedKey }]
@@ -631,20 +633,27 @@
     );
   }
 
+  function hasCurriculumWarn(qid) {
+    return Boolean(state.explanationsById[qid]?.warn?.trim());
+  }
+
   function computeScopeStats() {
     const scopeQs = getScopeQuestions();
     let correct = 0;
     let wrong = 0;
+    let warnCount = 0;
     for (const q of scopeQs) {
       const st = getStatus(q.id);
       if (st === "correct") correct++;
       else if (st === "wrong") wrong++;
+      if (hasCurriculumWarn(q.id)) warnCount++;
     }
     return {
       total: scopeQs.length,
       done: correct + wrong,
       correct,
       wrong,
+      warnCount,
     };
   }
 
@@ -759,6 +768,7 @@
       if (state.studyStatusFilter === "todo") return st === "unseen" || st === "wrong";
       if (state.studyStatusFilter === "wrong") return st === "wrong";
       if (state.studyStatusFilter === "correct") return st === "correct";
+      if (state.studyStatusFilter === "warn") return hasCurriculumWarn(q.id);
       return true;
     });
 
@@ -794,6 +804,8 @@
     $("gplx-stats-mobile").textContent = statsText;
     $("gplx-filter-count").textContent = `${state.studyQueue.length} câu`;
     $("scope-wrong-badge").textContent = String(stats.wrong);
+    const warnBadgeEl = $("scope-warn-badge");
+    if (warnBadgeEl) warnBadgeEl.textContent = String(stats.warnCount);
 
     renderGplxGrid("gplx-grid-desktop", false);
     if (!$("map-drawer-backdrop").hidden) {
@@ -812,15 +824,18 @@
       .map((item, idx) => {
         const q = state.questionsById.get(item.qid);
         const st = getStatus(item.qid);
+        const isWarn = hasCurriculumWarn(item.qid);
         const cls = [
           "gplx-cell",
           st === "correct" ? "status-correct" : st === "wrong" ? "status-wrong" : "",
+          isWarn ? "has-warn" : "",
           idx === state.studyIndex ? "current" : "",
         ]
           .filter(Boolean)
           .join(" ");
         const label = state.studyChapter === "all" ? idx + 1 : q.number;
-        return `<button type="button" class="${cls}" data-idx="${idx}" title="Chương ${q.chapter} • Câu ${q.number}">${label}</button>`;
+        const warnTitle = isWarn ? " • Lệch giáo trình" : "";
+        return `<button type="button" class="${cls}" data-idx="${idx}" title="Chương ${q.chapter} • Câu ${q.number}${warnTitle}">${label}</button>`;
       })
       .join("");
     grid.innerHTML = html;
@@ -866,6 +881,110 @@
       input.value = savedNote;
     }
     clearBtn.hidden = !savedNote;
+  }
+
+  function matchProfilesForQuestion(q) {
+    if (!q || !Array.isArray(state.profiles) || !state.profiles.length) return [];
+    const qText = String(q.question || "").normalize("NFC").toLowerCase();
+    const optText = Object.values(q.options || {})
+      .join(" ")
+      .normalize("NFC")
+      .toLowerCase();
+
+    const scored = [];
+    for (const profile of state.profiles) {
+      const terms = Array.isArray(profile.match_terms) ? profile.match_terms : [];
+      let score = 0;
+      for (const rawTerm of terms) {
+        const term = String(rawTerm || "").normalize("NFC").trim().toLowerCase();
+        if (!term) continue;
+        let rx;
+        try {
+          rx = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(term)}(?![\\p{L}\\p{N}])`, "u");
+        } catch {
+          rx = null;
+        }
+        const inQ = rx ? rx.test(qText) : qText.includes(term);
+        const inOpt = rx ? rx.test(optText) : optText.includes(term);
+        if (inQ) score += 3;
+        if (inOpt) score += 1;
+      }
+      if (score > 0) {
+        scored.push({ profile, score });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 2).map((s) => s.profile);
+  }
+
+  function renderProfilesInnerHtml(profiles) {
+    if (!profiles || !profiles.length) return "";
+    const itemsHtml = profiles
+      .map((p) => {
+        const points = Array.isArray(p.key_points)
+          ? p.key_points.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("")
+          : "";
+        return `
+          <div class="profile-entry">
+            <div class="profile-name">${escapeHtml(p.name)}</div>
+            <ul class="profile-meta-list">
+              <li><strong>Trường phái:</strong> ${escapeHtml(p.school)}</li>
+              <li><strong>Vai trò:</strong> ${escapeHtml(p.role)}</li>
+              <li><strong>Chống lại:</strong> ${escapeHtml(p.opposes)}</li>
+              ${points ? `<li><strong>Ý cần nhớ:</strong><ul class="profile-points">${points}</ul></li>` : ""}
+            </ul>
+          </div>
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="profile-link-head">👤 Liên hệ nhanh</div>
+      <div class="profile-entries">${itemsHtml}</div>
+    `;
+  }
+
+  function renderProfilesBoxHtml(profiles) {
+    if (!profiles || !profiles.length) return "";
+    return `<div class="profile-link-box">${renderProfilesInnerHtml(profiles)}</div>`;
+  }
+
+  function renderProfilesInto(elId, q) {
+    const el = $(elId);
+    if (!el) return;
+    const matched = matchProfilesForQuestion(q);
+    if (!matched.length) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.innerHTML = renderProfilesInnerHtml(matched);
+    el.hidden = false;
+  }
+
+  function renderReviewOptionsHtml(q, selectedKey = null) {
+    if (!q || !q.options) return "";
+    const rows = Object.entries(q.options)
+      .map(([key, text]) => {
+        const isCorrect = key === q.answer;
+        const isUserWrong = selectedKey !== null && key === selectedKey && key !== q.answer;
+        const cls = isCorrect ? "is-correct" : isUserWrong ? "is-wrong" : "is-neutral";
+        const tagHtml = isCorrect
+          ? `<span class="review-opt-tag">✓ Đúng</span>`
+          : isUserWrong
+            ? `<span class="review-opt-tag">✕ Bạn chọn</span>`
+            : "";
+        return `
+          <div class="review-opt ${cls}">
+            <span class="review-opt-key">${escapeHtml(key)}</span>
+            <span class="review-opt-text">${escapeHtml(text)}</span>
+            ${tagHtml}
+          </div>
+        `;
+      })
+      .join("");
+    return `<div class="review-options">${rows}</div>`;
   }
 
   function renderHintAndExplanation(question, answered, isWrong) {
@@ -918,6 +1037,7 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderProfilesInto("study-profile-box", question);
       renderPersonalNote(question, answered, isWrong);
       renderAskDeeperState(question.id);
     } else if (card) {
@@ -933,6 +1053,7 @@
         trapEl.hidden = true;
       }
       explainBox.hidden = false;
+      renderProfilesInto("study-profile-box", question);
       renderPersonalNote(question, answered, isWrong);
       renderAskDeeperState(question.id);
     } else {
@@ -941,6 +1062,7 @@
       kwEl.innerHTML = "";
       trapEl.hidden = true;
       explainBox.hidden = false;
+      renderProfilesInto("study-profile-box", question);
       renderPersonalNote(question, answered, isWrong);
       renderAskDeeperState(question.id);
     }
@@ -957,6 +1079,7 @@
         wrong: "Tuyệt vời! Bạn không còn câu nào đang bị sai trong phạm vi này.",
         todo: "Xuất sắc! Bạn đã trả lời đúng tất cả các câu trong phạm vi này.",
         correct: "Chưa có câu nào làm đúng trong phạm vi này. Hãy bắt đầu ôn tập ngay!",
+        warn: "Không có câu lệch giáo trình nào trong phạm vi này.",
         all: "Không có câu hỏi nào phù hợp.",
       };
       $("study-empty-msg").textContent = msgMap[state.studyStatusFilter] || msgMap.all;
@@ -974,6 +1097,9 @@
       ? `${state.studyIndex + 1} / ${state.studyQueue.length}`
       : "Ôn lại";
     $("study-qid").textContent = `Chương ${q.chapter} • Câu ${q.number}`;
+    const isWarn = hasCurriculumWarn(q.id);
+    $("study-question-card").classList.toggle("is-curriculum-warn", isWarn);
+    $("study-warn-badge").hidden = !isWarn;
     $("study-requeue-badge").hidden = !isRequeueMode;
 
     // Single, conflict-free status badge
@@ -1173,7 +1299,7 @@
         return false;
       }
       if (!qLower) return true;
-      const ansText = q.options[q.answer] || "";
+      const allOptsText = Object.values(q.options || {}).join(" ");
       const exp = state.explanationsById[q.id];
       const card = state.theoryById.get(q.theory_id);
       const extraText = exp
@@ -1181,7 +1307,7 @@
         : card
           ? `${card.title} ${(card.keywords || []).join(" ")}`
           : "";
-      return `${q.question} ${ansText} ${extraText}`.toLowerCase().includes(qLower);
+      return `${q.question} ${allOptsText} ${extraText}`.toLowerCase().includes(qLower);
     });
   }
 
@@ -1202,7 +1328,7 @@
       .map((q) => {
         const exp = state.explanationsById[q.id];
         const card = state.theoryById.get(q.theory_id);
-        const ansText = q.options[q.answer] || "";
+        const isWarn = hasCurriculumWarn(q.id);
         const st = getStatus(q.id);
         const stBadge =
           st === "correct"
@@ -1210,6 +1336,9 @@
             : st === "wrong"
               ? '<span class="badge badge-danger">✗ Đang sai</span>'
               : "";
+        const warnBadge = isWarn
+          ? '<span class="badge badge-warn-special">⚠ Câu đặc biệt (lệch giáo trình)</span>'
+          : "";
 
         let noteHtml = "";
         if (exp?.why) {
@@ -1223,16 +1352,21 @@
             (card.keywords || []).slice(0, 2).join(" • ")
           )}</div>`;
         }
+        const profilesHtml = renderProfilesBoxHtml(matchProfilesForQuestion(q));
 
         return `
-          <article class="speed-item">
+          <article class="speed-item ${isWarn ? "is-curriculum-warn" : ""}">
             <div class="speed-item-head">
-              <span class="badge badge-chapter">Chương ${q.chapter} • Câu ${q.number}</span>
+              <div class="q-badges">
+                <span class="badge badge-chapter">Chương ${q.chapter} • Câu ${q.number}</span>
+                ${warnBadge}
+              </div>
               ${stBadge}
             </div>
             <p class="speed-q">${escapeHtml(q.question)}</p>
-            <div class="speed-ans">✓ ${q.answer}. ${escapeHtml(ansText)}</div>
+            ${renderReviewOptionsHtml(q, null)}
             ${noteHtml}
+            ${profilesHtml}
           </article>
         `;
       })
@@ -1248,31 +1382,112 @@
     }
   }
 
-  // ---------------- TAB 3: MOCK EXAM (50Q / 40M — 2 MODES) ----------------
-  function getExamModeLabel(mode) {
-    if (mode === "1") return "Riêng Chương 1 (50 câu)";
-    if (mode === "2") return "Riêng Chương 2 (50 câu)";
-    if (mode === "3") return "Riêng Chương 3 (50 câu)";
-    return "Full 3 chương (16-15-19)";
+  // ---------------- TAB 3: MOCK EXAM (50Q / 40M — FLEXIBLE MULTI-CHAPTER) ----------------
+  const CHAPTER_TOTALS = { 1: 168, 2: 155, 3: 188 };
+
+  function computeExamDistribution(chapters, total = 50) {
+    const clean = [...new Set(chapters)].filter((c) => c === 1 || c === 2 || c === 3).sort((a, b) => a - b);
+    const counts = {};
+    if (!clean.length) return counts;
+    if (clean.length === 1) {
+      counts[clean[0]] = total;
+      return counts;
+    }
+    if (clean.length === 3 && total === 50) {
+      return { 1: 16, 2: 15, 3: 19 };
+    }
+
+    const getChapterPoolSize = (ch) => {
+      if (state.questions.length) {
+        return state.questions.filter((q) => q.chapter === ch).length || CHAPTER_TOTALS[ch];
+      }
+      return CHAPTER_TOTALS[ch];
+    };
+
+    const weights = clean.map((ch) => ({ ch, size: getChapterPoolSize(ch) }));
+    const sumSize = weights.reduce((acc, w) => acc + w.size, 0);
+    const quotas = weights.map((w) => {
+      const exact = (total * w.size) / sumSize;
+      const base = Math.floor(exact);
+      return { ch: w.ch, base, rem: exact - base };
+    });
+
+    let remaining = total - quotas.reduce((acc, q) => acc + q.base, 0);
+    const byRem = [...quotas].sort((a, b) => b.rem - a.rem || a.ch - b.ch);
+    for (let i = 0; i < remaining; i++) {
+      byRem[i % byRem.length].base += 1;
+    }
+
+    for (const q of quotas) {
+      counts[q.ch] = q.base;
+    }
+    return counts;
+  }
+
+  function getExamScopeLabel(chapters) {
+    const clean = [...new Set(chapters)].filter((c) => c === 1 || c === 2 || c === 3).sort((a, b) => a - b);
+    if (!clean.length) return "Chưa chọn chương";
+    if (clean.length === 3) return "Full 3 chương (50 câu)";
+    return `${clean.map((c) => `Chương ${c}`).join(" + ")} (50 câu)`;
+  }
+
+  function syncExamChapterUI() {
+    const selected = [];
+    [1, 2, 3].forEach((ch) => {
+      const cb = $(`exam-ch-${ch}`);
+      if (!cb) return;
+      const card = cb.closest(".exam-chapter-card");
+      if (cb.checked) selected.push(ch);
+      if (card) card.classList.toggle("active", cb.checked);
+    });
+
+    state.examChapters = selected;
+    const startBtn = $("btn-start-exam");
+    const summaryEl = $("exam-scope-summary");
+    const selectAllBtn = $("btn-exam-select-all");
+
+    if (selectAllBtn) {
+      selectAllBtn.disabled = selected.length === 3;
+    }
+
+    if (!selected.length) {
+      if (startBtn) startBtn.disabled = true;
+      if (summaryEl) {
+        summaryEl.textContent = "Vui lòng chọn ít nhất 1 chương để bắt đầu làm bài.";
+        summaryEl.classList.add("is-error");
+      }
+      return;
+    }
+
+    if (startBtn) startBtn.disabled = false;
+    const dist = computeExamDistribution(selected, 50);
+    const breakdown = selected.map((ch) => `${dist[ch]} C${ch}`).join(" + ");
+    if (summaryEl) {
+      summaryEl.textContent = `Đề 50 câu: ${breakdown}`;
+      summaryEl.classList.remove("is-error");
+    }
   }
 
   function startMockExam() {
+    if (!state.examChapters.length) {
+      syncExamChapterUI();
+      return;
+    }
     stopExamTimer();
     const pickChapter = (ch, count) => {
       const pool = state.questions.filter((q) => q.chapter === ch);
       return shuffleArray(pool).slice(0, count);
     };
 
-    let chosen;
-    if (state.examMode === "1" || state.examMode === "2" || state.examMode === "3") {
-      chosen = pickChapter(Number(state.examMode), 50);
-    } else {
-      chosen = shuffleArray([
-        ...pickChapter(1, 16),
-        ...pickChapter(2, 15),
-        ...pickChapter(3, 19),
-      ]);
+    const dist = computeExamDistribution(state.examChapters, 50);
+    const picked = [];
+    for (const ch of state.examChapters) {
+      if (dist[ch] > 0) {
+        picked.push(...pickChapter(ch, dist[ch]));
+      }
     }
+    const chosen = shuffleArray(picked);
+    state.examActiveLabel = getExamScopeLabel(state.examChapters);
 
     state.examItems = chosen.map((q) => ({
       qid: q.id,
@@ -1283,7 +1498,7 @@
     state.examSecondsLeft = 40 * 60;
     state.examStatus = "active";
 
-    $("exam-mode-label").textContent = getExamModeLabel(state.examMode);
+    $("exam-mode-label").textContent = state.examActiveLabel;
     $("exam-intro").hidden = true;
     $("exam-result").hidden = true;
     $("exam-active").hidden = false;
@@ -1457,6 +1672,7 @@
       kwEl.innerHTML = "";
       trapEl.hidden = true;
     }
+    renderProfilesInto("exam-profile-box", q);
     box.hidden = false;
   }
 
@@ -1563,7 +1779,11 @@
 
     $("exam-score-num").textContent = `${correctCount}/${total}`;
     $("exam-score-10").textContent = `${score10} / 10 điểm`;
-    $("exam-result-detail").textContent = `${getExamModeLabel(state.examMode)} • Đúng ${correctCount} • Sai/Bỏ trống ${total - correctCount} • Thời gian: ${usedMin}p ${usedRem}s`;
+    const titleEl = $("exam-result-title");
+    if (titleEl) {
+      titleEl.textContent = `Kết quả bài thi thử — ${state.examActiveLabel}`;
+    }
+    $("exam-result-detail").textContent = `${state.examActiveLabel} • Đúng ${correctCount} • Sai/Bỏ trống ${total - correctCount} • Thời gian: ${usedMin}p ${usedRem}s`;
 
     $("exam-active").hidden = true;
     $("exam-result").hidden = false;
@@ -1597,12 +1817,14 @@
       .map((it) => {
         const q = state.questionsById.get(it.qid);
         const isCorrect = it.selectedKey === q.answer;
+        const isUnanswered = it.selectedKey === null;
+        const isWarn = hasCurriculumWarn(q.id);
         const exp = state.explanationsById[q.id];
         const card = state.theoryById.get(q.theory_id);
-        const chosenText =
-          it.selectedKey !== null
-            ? `${it.selectedKey}. ${q.options[it.selectedKey]}`
-            : "(Chưa chọn đáp án)";
+        const warnBadge = isWarn
+          ? `<span class="badge badge-warn-special">⚠ Câu đặc biệt (lệch giáo trình)</span>`
+          : "";
+        const statusLabel = isCorrect ? "✓ Đúng" : isUnanswered ? "✗ Bỏ trống" : "✗ Sai";
 
         let explainHtml = "";
         if (exp?.why) {
@@ -1618,20 +1840,24 @@
             ${card.trap ? `<br><span style="color: var(--warn)">⚠️ <strong>Bẫy:</strong> ${escapeHtml(card.trap)}</span>` : ""}
           </div>`;
         }
+        const profilesHtml = renderProfilesBoxHtml(matchProfilesForQuestion(q));
 
         return `
-          <article class="speed-item">
+          <article class="speed-item ${isWarn ? "is-curriculum-warn" : ""}">
             <div class="speed-item-head">
-              <span class="badge badge-neutral">Đề câu #${it.idx + 1}</span>
-              <span class="badge badge-chapter">Chương ${q.chapter} • Câu ${q.number}</span>
+              <div class="q-badges">
+                <span class="badge badge-neutral">Đề câu #${it.idx + 1}</span>
+                <span class="badge badge-chapter">Chương ${q.chapter} • Câu ${q.number}</span>
+                ${warnBadge}
+              </div>
               <span class="badge ${isCorrect ? "badge-success" : "badge-danger"}">
-                ${isCorrect ? "✓ Đúng" : "✗ Sai"}
+                ${statusLabel}
               </span>
             </div>
             <p class="speed-q">${escapeHtml(q.question)}</p>
-            ${!isCorrect ? `<div class="speed-ans-wrong">✗ Bạn chọn: ${escapeHtml(chosenText)}</div>` : ""}
-            <div class="speed-ans">✓ Đáp án đúng: ${q.answer}. ${escapeHtml(q.options[q.answer])}</div>
+            ${renderReviewOptionsHtml(q, it.selectedKey)}
             ${explainHtml}
+            ${profilesHtml}
           </article>
         `;
       })
@@ -2486,7 +2712,7 @@
     let sourceLabel = "Toàn bộ tiến độ ôn tập";
 
     if (source === "exam") {
-      sourceLabel = `Bài thi thử vừa nộp (${getExamModeLabel(state.examMode)})`;
+      sourceLabel = `Bài thi thử vừa nộp (${state.examActiveLabel})`;
       weakQuestions = state.examItems
         .map((it) => state.questionsById.get(it.qid))
         .filter((q, idx) => q && state.examItems[idx].selectedKey !== q.answer)
@@ -3141,14 +3367,16 @@
       renderSpeedList();
     });
 
-    // Mock Exam Mode & Grading Pills & Actions
-    $("exam-mode-pills").addEventListener("click", (e) => {
-      const btn = e.target.closest(".exam-mode-btn");
-      if (!btn) return;
-      state.examMode = btn.dataset.mode;
-      $("exam-mode-pills")
-        .querySelectorAll(".exam-mode-btn")
-        .forEach((b) => b.classList.toggle("active", b === btn));
+    // Mock Exam Chapter Checkboxes & Grading Pills & Actions
+    $("exam-chapter-checks").addEventListener("change", () => {
+      syncExamChapterUI();
+    });
+    $("btn-exam-select-all").addEventListener("click", () => {
+      [1, 2, 3].forEach((ch) => {
+        const cb = $(`exam-ch-${ch}`);
+        if (cb) cb.checked = true;
+      });
+      syncExamChapterUI();
     });
 
     $("exam-grading-pills").addEventListener("click", (e) => {
@@ -3316,10 +3544,11 @@
     initSyncUI();
 
     try {
-      const [qRes, tRes, eRes] = await Promise.all([
+      const [qRes, tRes, eRes, pRes] = await Promise.all([
         fetch("./data/questions.json"),
         fetch("./data/theory_cards.json"),
         fetch("./data/explanations.json").catch(() => null),
+        fetch("./data/profiles.json").catch(() => null),
       ]);
       if (!qRes.ok || !tRes.ok) {
         throw new Error(`HTTP ${qRes.status}/${tRes.status}`);
@@ -3335,6 +3564,16 @@
           state.explanationsById = {};
         }
       }
+      if (pRes && pRes.ok) {
+        try {
+          const profJson = await pRes.json();
+          if (Array.isArray(profJson)) {
+            state.profiles = profJson;
+          }
+        } catch {
+          state.profiles = [];
+        }
+      }
 
       state.questions = questions;
       state.questionsById = new Map(questions.map((q) => [q.id, q]));
@@ -3344,6 +3583,7 @@
       $("main-content").hidden = false;
 
       updateHeaderStats();
+      syncExamChapterUI();
       buildStudyQueue();
     } catch (err) {
       $("status-banner").innerHTML = `

@@ -1,31 +1,18 @@
-# Ôn Thi Cuối Kỳ Triết Học Mác - Lênin (PTIT)
+# Ôn thi Triết học Mác - Lênin (PTIT)
 
-Web ôn trắc nghiệm cuối kỳ môn Triết học Mác - Lênin cho sinh viên PTIT, tổng hợp từ ngân hàng đề 511 câu hỏi (Chương 1: 168 câu, Chương 2: 155 câu, Chương 3: 188 câu).
+App web tĩnh ôn trắc nghiệm cuối kỳ môn Triết học Mác - Lênin (PTIT), tổng hợp 511 câu hỏi (Chương 1: 168, Chương 2: 155, Chương 3: 188) kèm giải thích và mẹo nhớ. Dùng trực tiếp tại https://triethoc-ptit.netlify.app/ (nội dung giải thích chỉ để tham khảo, nên đối chiếu lại giáo trình hoặc slide giảng viên với các câu gắn nhãn lệch giáo trình).
 
-🔗 **Dùng trực tiếp trên web:** https://triethoc-ptit.netlify.app/
+## Chức năng chính
 
-> **Lưu ý:** Phần gợi ý và giải thích trong web được tổng hợp, đối chiếu lại từ giáo trình nên chỉ mang tính chất tham khảo. Mọi người nhớ kiểm tra lại với giáo trình chính thức hoặc slide của giảng viên cho chắc ăn nhé (nhất là mấy câu có gắn cảnh báo dễ nhầm).
+- **Ôn tập theo chương:** Lọc theo chương, trạng thái (chưa làm, sai, đúng, lệch giáo trình), có lưới nhảy nhanh câu hỏi, lặp lại câu vừa sai và ghi chú cá nhân cho từng câu.
+- **Đánh dấu câu lệch giáo trình & Liên hệ nhanh:** Các câu có lưu ý riêng (`warn`) được gắn viền + nhãn cảnh báo; khi xem giải thích sẽ tự hiện thẻ tóm tắt nhân vật/trường phái liên quan (nếu câu có nhắc tới).
+- **Nhồi nhanh:** Xem danh sách câu hỏi kèm đủ 4 đáp án (tô sẵn đáp án đúng), giải thích, ghi chú và ô tìm kiếm theo từ khóa.
+- **Thi thử 50 câu (40 phút):** Tick chọn linh hoạt 1, 2 hoặc cả 3 chương (tự chia tỉ lệ theo số câu từng chương, full 3 chương là 16-15-19), chọn chấm ngay từng câu hoặc nộp bài mới chấm, xem lại đầy đủ 4 phương án sau khi nộp.
+- **Phím tắt:** `1`–`4` hoặc `A`–`D` chọn đáp án, `Enter`/`Space`/`→` sang câu tiếp, `←` quay lại, `H` bật/tắt gợi ý hoặc giải thích.
 
-## Có gì trong web này?
+## Chạy local
 
-- **Ôn tập theo chương:** Có bảng chọn số câu để nhảy nhanh, tô màu rõ câu chưa làm / đúng / sai, lọc riêng câu sai để làm lại, và tự lưu vị trí câu đang học dở.
-- **Gợi ý & Giải thích:** Bấm `Gợi ý (H)` nếu muốn xem gợi ý trước mà không lộ đáp án; chọn xong sẽ hiện giải thích ngắn kèm từ khóa chốt nhanh.
-- **Chế độ Nhồi nhanh:** Ẩn 3 đáp án nhiễu, chỉ hiện câu hỏi + đáp án đúng + mẹo nhớ, có ô tìm kiếm nhanh theo từ khóa.
-- **Thi thử 50 câu (40 phút):** Chọn thi full 3 chương (tỉ lệ 16 - 15 - 19) hoặc thi riêng từng chương, nộp bài chấm điểm thang 10 và xem lại chi tiết câu sai.
-- **Trợ lý AI Gemini (tùy chọn, chạy theo yêu cầu):** Vào `💾 Dữ liệu → 🤖 Cấu hình Gemini AI` để nhập API Key (lưu cục bộ trên trình duyệt), tự động lọc danh sách model **Free Tier** kèm nhãn hạn mức RPM/ngày (ưu tiên `gemini-3.5-flash-lite` làm model chính, `gemini-3.1-flash-lite` làm dự phòng chống lỗi 503/429) và theo dõi bộ đếm lượt gọi trong ngày. Dùng nút **📊 AI Chẩn đoán điểm yếu** (ở Tab Ôn tập hoặc sau khi nộp Thi thử) để tổng hợp lỗ hổng kiến thức, và nút **🤖 Hỏi sâu hơn** trong hộp giải thích để xem ví dụ đời thường + phân tích đáp án nhiễu.
-- **Lưu tiến độ:** Tự lưu trên trình duyệt, có Dark/Light mode và xuất/nhập file JSON nếu muốn chuyển máy.
-
-## Phím tắt
-
-- `1`–`4` hoặc `A`–`D`: Chọn đáp án
-- `Enter` / `Space` / `→`: Câu tiếp theo
-- `←`: Câu trước
-- `H`: Bật / tắt Gợi ý hoặc Giải thích
-- `Esc`: Đóng bảng chọn câu / menu
-
-## Chạy trên máy (nếu muốn dùng offline)
-
-Nếu không muốn dùng bản web tại https://triethoc-ptit.netlify.app/, bạn có thể tải về chạy local bằng Python:
+App viết bằng HTML/CSS/JS thuần nên chỉ cần mở qua HTTP server tĩnh (do `fetch` file JSON trong `data/`):
 
 ```bash
 git clone https://github.com/hth-88/triet-quiz-app.git
@@ -33,4 +20,9 @@ cd triet-quiz-app
 python -m http.server 8000
 ```
 
-Xong mở trình duyệt vào `http://localhost:8000`.
+Mở trình duyệt vào `http://localhost:8000`.
+
+## Gemini AI & Đồng bộ Cloud (tùy chọn)
+
+- **Gemini AI:** Mở `Dữ liệu -> Cấu hình Gemini AI` để dán API Key (lưu trong `localStorage` của trình duyệt), tự lọc model Free Tier và dùng cho tính năng chẩn đoán điểm yếu / hỏi sâu hơn.
+- **Đồng bộ Supabase:** Nếu `sync.js` đã cấu hình sẵn project Supabase, nhập mã phòng học (tối thiểu 6 ký tự) ở thanh trên cùng để đồng bộ tiến độ giữa các thiết bị; ngoài ra vẫn có Export/Import file JSON.

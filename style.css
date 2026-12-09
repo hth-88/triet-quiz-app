@@ -601,8 +601,9 @@ button {
 
 .gplx-legend {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 12px;
   font-size: 0.76rem;
   color: var(--text-muted);
   margin-bottom: 10px;
@@ -1880,4 +1881,277 @@ kbd {
 .personal-note-input:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+/* ================= CURRICULUM WARN HIGHLIGHT ================= */
+.pill-count-warn {
+  background: var(--warn);
+  color: #0b1120;
+}
+
+.badge-warn-special {
+  background: var(--warn-bg);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: var(--warn);
+}
+
+.question-card.is-curriculum-warn,
+.speed-item.is-curriculum-warn {
+  border-color: rgba(245, 158, 11, 0.65);
+  border-left: 4px solid var(--warn);
+}
+
+.gplx-cell {
+  position: relative;
+}
+
+.gplx-cell.has-warn::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.dot-warn-corner {
+  background: var(--warn);
+  border-radius: 50%;
+}
+
+/* ================= FULL 4-OPTION REVIEW LIST ================= */
+.review-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.review-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 0.89rem;
+  line-height: 1.42;
+}
+
+.review-opt-key {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.review-opt-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-opt-tag {
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-left: 4px;
+}
+
+.review-opt.is-correct {
+  background: var(--correct-bg);
+  border-color: rgba(34, 197, 94, 0.55);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.review-opt.is-correct .review-opt-key {
+  background: var(--correct);
+  border-color: var(--correct);
+  color: #052e16;
+}
+
+.review-opt.is-correct .review-opt-tag {
+  color: var(--correct);
+}
+
+.review-opt.is-wrong {
+  background: var(--wrong-bg);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: var(--text);
+}
+
+.review-opt.is-wrong .review-opt-key {
+  background: var(--wrong);
+  border-color: var(--wrong);
+  color: #fff;
+}
+
+.review-opt.is-wrong .review-opt-tag {
+  color: var(--wrong);
+}
+
+/* ================= FLEXIBLE MULTI-CHAPTER EXAM ================= */
+.exam-scope-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.exam-scope-head .exam-section-label {
+  margin-top: 0;
+}
+
+.exam-chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 8px;
+  text-align: left;
+}
+
+.exam-chapter-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-soft);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 13px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.exam-chapter-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.exam-chapter-card.active {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.exam-chapter-card input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.exam-chapter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.exam-chapter-text strong {
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.exam-chapter-card.active .exam-chapter-text strong {
+  color: var(--accent);
+}
+
+.exam-chapter-text span {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+}
+
+.exam-scope-summary {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: left;
+  margin-bottom: 14px;
+}
+
+.exam-scope-summary.is-error {
+  color: var(--wrong);
+}
+
+@media (max-width: 640px) {
+  .exam-chapter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ================= QUICK-LINK PROFILES ================= */
+.profile-link-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
+.profile-link-box[hidden] {
+  display: none;
+}
+
+.profile-link-head {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+.profile-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-entry + .profile-entry {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.profile-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.profile-meta-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.profile-meta-list > li {
+  margin-bottom: 2px;
+}
+
+.profile-meta-list strong {
+  color: var(--text);
+}
+
+.profile-points {
+  margin: 2px 0 0;
+  padding-left: 16px;
 }

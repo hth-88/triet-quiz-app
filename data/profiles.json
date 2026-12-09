@@ -1,0 +1,224 @@
+[
+  {
+    "id": "phoio_bac",
+    "name": "L. Phoiơbắc (Feuerbach)",
+    "school": "Chủ nghĩa duy vật siêu hình, vô thần (Triết học cổ điển Đức)",
+    "role": "Tiền đề lý luận trực tiếp giúp Mác - Ăngghen chuyển từ duy tâm sang duy vật",
+    "opposes": "Đấu tranh chống chủ nghĩa duy tâm (đặc biệt là Hêghen) và tôn giáo",
+    "key_points": [
+      "Quan niệm 'tha hóa' = tha hóa bản chất con người trong tôn giáo",
+      "Khẳng định con người sáng tạo ra thượng đế, tôn giáo là tình yêu",
+      "Hạn chế: duy vật ở tự nhiên nhưng vẫn duy tâm về lịch sử - xã hội"
+    ],
+    "match_terms": ["phoiơbắc", "phoi-ơ-bắc", "feuerbach"]
+  },
+  {
+    "id": "heghen",
+    "name": "G.W.Ph. Hêghen (Hegel)",
+    "school": "Chủ nghĩa duy tâm khách quan, phép biện chứng duy tâm (Triết học cổ điển Đức)",
+    "role": "Xây dựng hệ thống phép biện chứng đầu tiên (hạt nhân hợp lý cho triết học Mác)",
+    "opposes": "Phương pháp siêu hình; coi 'ý niệm tuyệt đối' là bản nguyên thế giới",
+    "key_points": [
+      "Thế giới là quá trình tự vận động, phát triển của 'ý niệm tuyệt đối'",
+      "Phát triển 3 quy luật cơ bản của phép biện chứng nhưng trên lập trường duy tâm",
+      "Hạn chế: phép biện chứng đứng trên đầu (duy tâm), bảo thủ về chính trị"
+    ],
+    "match_terms": ["hêghen", "hê-ghen", "hegel"]
+  },
+  {
+    "id": "c_mac",
+    "name": "C. Mác (Karl Marx)",
+    "school": "Chủ nghĩa duy vật biện chứng và chủ nghĩa duy vật lịch sử",
+    "role": "Người sáng lập chủ nghĩa Mác; phát hiện ra chủ nghĩa duy vật lịch sử và học thuyết giá trị thặng dư",
+    "opposes": "Chủ nghĩa duy tâm, chủ nghĩa duy vật siêu hình cũ và kinh tế chính trị tư sản",
+    "key_points": [
+      "Luận cương về Phoiơbắc: Các nhà triết học chỉ giải thích thế giới, vấn đề là cải tạo thế giới",
+      "Bản chất con người là tổng hòa các quan hệ xã hội",
+      "Sản xuất vật chất là cơ sở tồn tại và phát triển của xã hội; tồn tại xã hội quyết định ý thức xã hội"
+    ],
+    "match_terms": [
+      "c. mác",
+      "c.mác",
+      "các mác",
+      "mác - ăngghen",
+      "mác-ăngghen",
+      "mác và ăngghen",
+      "theo mác",
+      "của mác",
+      "mác đã",
+      "mác khẳng định",
+      "mác chỉ ra",
+      "mác viết"
+    ]
+  },
+  {
+    "id": "ph_angghen",
+    "name": "Ph. Ăngghen (Friedrich Engels)",
+    "school": "Chủ nghĩa duy vật biện chứng và chủ nghĩa duy vật lịch sử",
+    "role": "Đồng sáng lập chủ nghĩa Mác; hoàn thiện phép biện chứng duy vật và triết học tự nhiên",
+    "opposes": "Chủ nghĩa duy tâm, thuyết bất khả tri và chủ nghĩa duy vật tầm thường, máy móc",
+    "key_points": [
+      "Khái quát vấn đề cơ bản của triết học (hai mặt: bản thể luận và nhận thức luận)",
+      "Định nghĩa vận động là phương thức tồn tại của vật chất (5 hình thức vận động cơ bản)",
+      "Chỉ ra hai nguồn gốc ra đời ý thức: lao động và ngôn ngữ (tiếng nói)"
+    ],
+    "match_terms": ["ph. ăngghen", "ph.ăngghen", "ăngghen", "ăng-ghen", "engels"]
+  },
+  {
+    "id": "vi_lenin",
+    "name": "V.I. Lênin (Vladimir Lenin)",
+    "school": "Chủ nghĩa Mác - Lênin (giai đoạn bảo vệ và phát triển đầu thế kỷ XX)",
+    "role": "Bảo vệ chủ nghĩa duy vật biện chứng trước khủng hoảng vật lý học và phát triển lý luận cách mạng vô sản",
+    "opposes": "Chủ nghĩa Makhơ (duy tâm chủ quan), chủ nghĩa xét lại và cơ hội chủ nghĩa",
+    "key_points": [
+      "Định nghĩa kinh điển về vật chất: phạm trù triết học chỉ thực tại khách quan, được cảm giác chép lại",
+      "Con đường biện chứng của nhận thức: từ trực quan sinh động đến tư duy trừu tượng, từ tư duy trừu tượng đến thực tiễn",
+      "Định nghĩa giai cấp dựa trên quan hệ đối với tư liệu sản xuất, tổ chức lao động và phân phối"
+    ],
+    "match_terms": [
+      "v.i. lênin",
+      "v.i.lênin",
+      "v. i. lênin",
+      "lênin đã",
+      "theo lênin",
+      "của lênin",
+      "lênin khẳng định",
+      "lênin chỉ ra",
+      "lênin định nghĩa",
+      "lênin viết",
+      "giai đoạn lênin",
+      "bút ký triết học",
+      "chủ nghĩa duy vật và chủ nghĩa kinh nghiệm phê phán"
+    ]
+  },
+  {
+    "id": "xmit_ricacdo",
+    "name": "A. Xmít & Đ. Ricácđô",
+    "school": "Kinh tế chính trị học cổ điển Anh",
+    "role": "Một trong ba nguồn gốc lý luận trực tiếp của chủ nghĩa Mác (cùng triết học cổ điển Đức và CNXH không tưởng)",
+    "opposes": "Chủ nghĩa trọng thương và sự can thiệp hành chính thô bạo của nhà nước phong kiến vào kinh tế",
+    "key_points": [
+      "Đặt nền móng cho học thuyết giá trị - lao động",
+      "Mác kế thừa và phát triển thành học thuyết giá trị thặng dư",
+      "Hạn chế: coi quy luật kinh tế tư bản là vĩnh viễn, tự nhiên"
+    ],
+    "match_terms": ["xmít", "xmit", "a. xmít", "a.xmit", "adam smith", "ricácđô", "đ. ricácđô", "ricardo"]
+  },
+  {
+    "id": "xhcn_khongtuong",
+    "name": "H. Xanh Ximông, S. Phuriê & R. Ôoen",
+    "school": "Chủ nghĩa xã hội không tưởng (Pháp - Anh đầu thế kỷ XIX)",
+    "role": "Một trong ba nguồn gốc lý luận trực tiếp của chủ nghĩa Mác",
+    "opposes": "Bất công xã hội, bóc lột và sự tha hóa của chủ nghĩa tư bản thời kỳ đầu",
+    "key_points": [
+      "Phê phán sâu sắc xã hội tư sản và phác thảo mô hình xã hội tương lai tốt đẹp",
+      "Hạn chế: không phát hiện ra quy luật vận động nội tại của CNTB và lực lượng xã hội thực hiện (giai cấp công nhân)",
+      "Muốn xây dựng CNXH bằng thuyết phục hòa bình, làm gương"
+    ],
+    "match_terms": ["xanh ximông", "xanh-ximông", "phuriê", "phu-ri-ê", "ôoen", "ô-oen", "saint-simon", "fourier", "owen"]
+  },
+  {
+    "id": "heraclit",
+    "name": "Hê-ra-clít (Heraclitus)",
+    "school": "Chủ nghĩa duy vật chất phác, phép biện chứng tự phát (Hy Lạp cổ đại)",
+    "role": "Đại biểu tiêu biểu cho tư duy biện chứng sơ khai thời cổ đại",
+    "opposes": "Quan điểm tĩnh tại, bất biến về thế giới",
+    "key_points": [
+      "Coi 'Lửa' là bản nguyên sinh ra mọi sự vật",
+      "Câu nói nổi tiếng: 'Không ai tắm hai lần trên một dòng sông'",
+      "Nhận thấy mọi sự vật luôn vận động, biến đổi và đấu tranh giữa các mặt đối lập"
+    ],
+    "match_terms": ["hê-ra-clít", "hêraclít", "heraclit"]
+  },
+  {
+    "id": "democrit_loxip",
+    "name": "Đê-mô-crít & Lơ-xíp",
+    "school": "Chủ nghĩa duy vật chất phác cổ đại (thuyết nguyên tử Hy Lạp)",
+    "role": "Đỉnh cao của chủ nghĩa duy vật cổ đại về cấu tạo vật chất",
+    "opposes": "Chủ nghĩa duy tâm (Pla-tôn) và cách giải thích thế giới bằng thần linh",
+    "key_points": [
+      "Cho rằng bản nguyên của thế giới là 'nguyên tử' và 'khoảng không'",
+      "Nguyên tử nhỏ nhất, không thể phân chia, vận động không ngừng trong chân không",
+      "Hạn chế: đồng nhất vật chất với một dạng vật thể cụ thể (nguyên tử)"
+    ],
+    "match_terms": ["đê-mô-crít", "đê-mô-rít", "đêmôcrít", "lơ-xíp", "lơxíp", "democritus"]
+  },
+  {
+    "id": "beccoli",
+    "name": "G. Béc-cơ-li (Berkeley)",
+    "school": "Chủ nghĩa duy tâm chủ quan (Anh thế kỷ XVIII)",
+    "role": "Đại biểu điển hình của chủ nghĩa duy tâm chủ quan",
+    "opposes": "Chủ nghĩa duy vật và sự tồn tại khách quan của vật chất độc lập với ý thức",
+    "key_points": [
+      "Luận điểm cốt lõi: 'Tồn tại tức là được tri giác' (Esse est percipi)",
+      "Coi sự vật chỉ là 'phức hợp của những cảm giác'",
+      "Dẫn tới chủ nghĩa duy ngã (solipsism)"
+    ],
+    "match_terms": ["béc-cơ-li", "béccơli", "béccli", "berkeley"]
+  },
+  {
+    "id": "decacto",
+    "name": "R. Đềcáctơ (Descartes)",
+    "school": "Nhị nguyên luận (duy lý cận đại Pháp)",
+    "role": "Đại biểu tiêu biểu của nhị nguyên luận và chủ nghĩa duy lý",
+    "opposes": "Kinh viện trung cổ và chủ nghĩa hoài nghi cực đoan",
+    "key_points": [
+      "Thừa nhận 2 thực thể độc lập song song: vật chất (quảng tính) và tinh thần (tư duy)",
+      "Luận điểm nổi tiếng: 'Tôi tư duy, vậy tôi tồn tại'",
+      "Nhị nguyên luận thường ngả về duy tâm khi giải quyết mối quan hệ vật chất - ý thức"
+    ],
+    "match_terms": ["đềcáctơ", "đề-các-tơ", "đềcác", "descartes"]
+  },
+  {
+    "id": "platon",
+    "name": "Pla-tôn (Plato)",
+    "school": "Chủ nghĩa duy tâm khách quan (Hy Lạp cổ đại)",
+    "role": "Người đặt nền móng cho chủ nghĩa duy tâm khách quan trong lịch sử triết học",
+    "opposes": "Chủ nghĩa duy vật (nhất là thuyết nguyên tử của Đê-mô-crít)",
+    "key_points": [
+      "Coi 'thế giới ý niệm' là thực tại chân chính, có trước và sinh ra thế giới cảm tính",
+      "Sự vật cảm tính chỉ là cái bóng mờ nhạt của ý niệm",
+      "Nhận thức là quá trình linh hồn 'hồi tưởng' lại thế giới ý niệm"
+    ],
+    "match_terms": ["pla-tôn", "platôn", "plato"]
+  },
+  {
+    "id": "becon_hopxo",
+    "name": "Ph. Bêcơn & T. Hốp-xơ",
+    "school": "Chủ nghĩa duy vật siêu hình, duy kinh nghiệm (Anh thế kỷ XVII)",
+    "role": "Những người mở đường cho chủ nghĩa duy vật cận đại và phương pháp thực nghiệm",
+    "opposes": "Triết học kinh viện trung cổ và tư biện suông",
+    "key_points": [
+      "Bêcơn đề cao phương pháp quy nạp, thực nghiệm ('Tri thức là sức mạnh')",
+      "Hốp-xơ phát triển chủ nghĩa duy vật theo hướng cơ học, máy móc",
+      "Hạn chế: mang tính siêu hình, tách rời vận động hoặc quy mọi vận động về cơ học"
+    ],
+    "match_terms": ["bêcơn", "bê-cơn", "hốp-xơ", "hốpxơ", "t. hốp", "bacon", "hobbes"]
+  },
+  {
+    "id": "dacuyn",
+    "name": "C. Đác-uyn (Charles Darwin)",
+    "school": "Khoa học tự nhiên thế kỷ XIX (Thuyết tiến hóa)",
+    "role": "Một trong ba phát minh vĩ đại của khoa học tự nhiên làm tiền đề cho triết học Mác",
+    "opposes": "Quan điểm siêu hình, bất biến về loài sinh vật và thuyết sáng tạo thần học",
+    "key_points": [
+      "Chứng minh giới sinh vật phát triển từ thấp đến cao qua chọn lọc tự nhiên",
+      "Cung cấp cơ sở khoa học cho quan điểm biện chứng về sự phát triển trong tự nhiên",
+      "Cùng định luật bảo toàn năng lượng và học thuyết tế bào tạo tiền đề KHTN cho chủ nghĩa duy vật biện chứng"
+    ],
+    "match_terms": ["đácuyn", "đác-uyn", "darwin"]
+  },
+  {
+    "id": "arixtot",
+    "name": "A-ri-xtốt (Aristotle)",
+    "school": "Triết học Hy Lạp cổ đại (dao động giữa duy vật và duy tâm)",
+    "role": "Nhà bác học bách khoa cổ đại, người đặt nền móng cho logic học hình thức",
+    "opposes": "Phê phán học thuyết 'ý niệm' tách rời sự vật của Pla-tôn",
+    "key_points": [
+      "Cho rằng bản chất (hình thức) nằm ngay trong bản thân sự vật chứ không ở thế giới bên kia",
+      "Thừa nhận thế giới vật chất nhưng vẫn thừa nhận 'động cơ đầu tiên' phi vật chất",
+      "Có nhiều tư tưởng biện chứng quý giá trong logic và tự nhiên"
+    ],
+    "match_terms": ["a-ri-xtốt", "arixtốt", "aristotle"]
+  }
+]

@@ -5,11 +5,14 @@ docs/
 # Raw source PDFs (keep repo lightweight & clean)
 raw/
 
-# Python cache & temporary RAG/batch files
+# Python cache, env & temporary RAG/batch files
 __pycache__/
 *.py[cod]
-scripts/_rag_*.txt
-data/_exp_*.json
+scripts/_*
+data/_*
+.env
+.env.*
+*.cache
 
 # OS & editor clutter
 .DS_Store
