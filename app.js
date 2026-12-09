@@ -633,8 +633,12 @@
     );
   }
 
+  const CURRICULUM_MISMATCH_RE =
+    /lệch giáo trình|lệch đáp án|lệch nguyên văn|lưu ý bộ đề|lưu ý đề thi|bộ đề trắc nghiệm cũ/i;
+
   function hasCurriculumWarn(qid) {
-    return Boolean(state.explanationsById[qid]?.warn?.trim());
+    const warn = state.explanationsById[qid]?.warn;
+    return Boolean(warn && CURRICULUM_MISMATCH_RE.test(warn));
   }
 
   function computeScopeStats() {
