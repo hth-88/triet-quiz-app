@@ -9,6 +9,7 @@
   const AI_USAGE_KEY = "triet_mln_ai_usage_v1";
   const STUDY_PREFS_KEY = "triet_mln_study_prefs_v1";
   const NOTES_KEY = "triet_mln_notes_v1";
+  const PINS_KEY = "triet_mln_pins_v1";
   const LOCAL_UPDATED_AT_KEY = "triet_mln_updated_at_v1";
 
   const CORE_PHILOSOPHY_KEYWORDS = [
@@ -184,7 +185,7 @@
 
     // Study state
     studyChapter: "all", // 'all' | '1' | '2' | '3'
-    studyStatusFilter: "all", // 'all' | 'todo' | 'wrong' | 'correct'
+    studyStatusFilter: "all", // 'all' | 'todo' | 'wrong' | 'correct' | 'warn' | 'pinned'
     shuffleQuestions: false,
     shuffleOptions: false,
     studyQueue: [], // [{ qid, optionOrder, selectedKey }]
@@ -196,6 +197,7 @@
     requeueList: [], // [{ qid, delay }]
     activeRequeueItem: null, // { qid, optionOrder, selectedKey } | null
     notes: {}, // { [qid]: string }
+    pins: {}, // { [qid]: true }
     noteSaveTimer: null,
 
     // Speed Read state
@@ -447,6 +449,67 @@
     }
   }
 
+  function sanitizePinsMap(rawMap) {
+    const out = {};
+    if (Array.isArray(rawMap)) {
+      for (const qid of rawMap) {
+        if (typeof qid === "string" && qid) out[qid] = true;
+      }
+      return out;
+    }
+    if (!rawMap || typeof rawMap !== "object") return out;
+    for (const [qid, val] of Object.entries(rawMap)) {
+      if (qid && val) out[qid] = true;
+    }
+    return out;
+  }
+
+  function loadPins() {
+    try {
+      const raw = localStorage.getItem(PINS_KEY);
+      state.pins = raw ? sanitizePinsMap(JSON.parse(raw)) : {};
+    } catch {
+      state.pins = {};
+    }
+  }
+
+  function savePins() {
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify(state.pins));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function isPinned(qid) {
+    return Boolean(qid && state.pins[qid]);
+  }
+
+  function togglePin(qid) {
+    if (!qid) return;
+    if (state.pins[qid]) {
+      delete state.pins[qid];
+    } else {
+      state.pins[qid] = true;
+    }
+    savePins();
+    if (!state.suppressAutoSync) {
+      touchLocalUpdatedAt();
+      scheduleAutoPush();
+    }
+    const item = getCurrentStudyItem();
+    if (item && item.qid === qid) {
+      const pinBtn = $("btn-study-pin");
+      if (pinBtn) {
+        const pinned = isPinned(qid);
+        pinBtn.classList.toggle("is-pinned", pinned);
+        pinBtn.setAttribute("aria-pressed", pinned ? "true" : "false");
+        pinBtn.textContent = pinned ? "📌 Đã ghim" : "📌 Ghim";
+      }
+    }
+    renderGplxPanels();
+  }
+
   function flushPersonalNoteSave() {
     if (state.noteSaveTimer !== null) {
       clearTimeout(state.noteSaveTimer);
@@ -646,11 +709,13 @@
     let correct = 0;
     let wrong = 0;
     let warnCount = 0;
+    let pinnedCount = 0;
     for (const q of scopeQs) {
       const st = getStatus(q.id);
       if (st === "correct") correct++;
       else if (st === "wrong") wrong++;
       if (hasCurriculumWarn(q.id)) warnCount++;
+      if (isPinned(q.id)) pinnedCount++;
     }
     return {
       total: scopeQs.length,
@@ -658,6 +723,7 @@
       correct,
       wrong,
       warnCount,
+      pinnedCount,
     };
   }
 
@@ -773,6 +839,7 @@
       if (state.studyStatusFilter === "wrong") return st === "wrong";
       if (state.studyStatusFilter === "correct") return st === "correct";
       if (state.studyStatusFilter === "warn") return hasCurriculumWarn(q.id);
+      if (state.studyStatusFilter === "pinned") return isPinned(q.id);
       return true;
     });
 
@@ -810,6 +877,8 @@
     $("scope-wrong-badge").textContent = String(stats.wrong);
     const warnBadgeEl = $("scope-warn-badge");
     if (warnBadgeEl) warnBadgeEl.textContent = String(stats.warnCount);
+    const pinnedBadgeEl = $("scope-pinned-badge");
+    if (pinnedBadgeEl) pinnedBadgeEl.textContent = String(stats.pinnedCount);
 
     renderGplxGrid("gplx-grid-desktop", false);
     if (!$("map-drawer-backdrop").hidden) {
@@ -829,17 +898,20 @@
         const q = state.questionsById.get(item.qid);
         const st = getStatus(item.qid);
         const isWarn = hasCurriculumWarn(item.qid);
+        const pinned = isPinned(item.qid);
         const cls = [
           "gplx-cell",
           st === "correct" ? "status-correct" : st === "wrong" ? "status-wrong" : "",
           isWarn ? "has-warn" : "",
+          pinned ? "has-pin" : "",
           idx === state.studyIndex ? "current" : "",
         ]
           .filter(Boolean)
           .join(" ");
         const label = state.studyChapter === "all" ? idx + 1 : q.number;
         const warnTitle = isWarn ? " • Lệch giáo trình" : "";
-        return `<button type="button" class="${cls}" data-idx="${idx}" title="Chương ${q.chapter} • Câu ${q.number}${warnTitle}">${label}</button>`;
+        const pinTitle = pinned ? " • Đã ghim" : "";
+        return `<button type="button" class="${cls}" data-idx="${idx}" title="Chương ${q.chapter} • Câu ${q.number}${warnTitle}${pinTitle}">${label}</button>`;
       })
       .join("");
     grid.innerHTML = html;
@@ -1084,6 +1156,7 @@
         todo: "Xuất sắc! Bạn đã trả lời đúng tất cả các câu trong phạm vi này.",
         correct: "Chưa có câu nào làm đúng trong phạm vi này. Hãy bắt đầu ôn tập ngay!",
         warn: "Không có câu lệch giáo trình nào trong phạm vi này.",
+        pinned: "Chưa có câu nào được ghim trong phạm vi này. Bấm \"📌 Ghim\" hoặc phím G ở câu dễ nhầm để lưu lại!",
         all: "Không có câu hỏi nào phù hợp.",
       };
       $("study-empty-msg").textContent = msgMap[state.studyStatusFilter] || msgMap.all;
@@ -1105,6 +1178,13 @@
     $("study-question-card").classList.toggle("is-curriculum-warn", isWarn);
     $("study-warn-badge").hidden = !isWarn;
     $("study-requeue-badge").hidden = !isRequeueMode;
+    const pinBtn = $("btn-study-pin");
+    if (pinBtn) {
+      const pinned = isPinned(q.id);
+      pinBtn.classList.toggle("is-pinned", pinned);
+      pinBtn.setAttribute("aria-pressed", pinned ? "true" : "false");
+      pinBtn.textContent = pinned ? "📌 Đã ghim" : "📌 Ghim";
+    }
 
     // Single, conflict-free status badge
     const statusBadge = $("study-status-badge");
@@ -1346,11 +1426,9 @@
 
         let noteHtml = "";
         if (exp?.why) {
-          noteHtml = `<div class="speed-keywords"><strong>Giải thích:</strong> ${escapeHtml(exp.why)}${
-            exp.tip ? `<br><strong>⚡ Mẹo nhớ:</strong> ${escapeHtml(exp.tip)}` : ""
-          }${
-            exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý:</strong> ${escapeHtml(exp.warn)}</span>` : ""
-          }</div>`;
+          noteHtml = `<div class="speed-keywords"><strong>Giải thích:</strong> ${escapeHtml(exp.why)}${exp.tip ? `<br><strong>⚡ Mẹo nhớ:</strong> ${escapeHtml(exp.tip)}` : ""
+            }${exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý:</strong> ${escapeHtml(exp.warn)}</span>` : ""
+            }</div>`;
         } else if (card) {
           noteHtml = `<div class="speed-keywords"><strong>${escapeHtml(card.title)}:</strong> ${escapeHtml(
             (card.keywords || []).slice(0, 2).join(" • ")
@@ -1832,11 +1910,9 @@
 
         let explainHtml = "";
         if (exp?.why) {
-          explainHtml = `<div class="speed-keywords"><strong>📚 Giải thích:</strong> ${escapeHtml(exp.why)}${
-            exp.tip ? `<br><strong>⚡ Chốt nhanh:</strong> ${escapeHtml(exp.tip)}` : ""
-          }${
-            exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}</span>` : ""
-          }</div>`;
+          explainHtml = `<div class="speed-keywords"><strong>📚 Giải thích:</strong> ${escapeHtml(exp.why)}${exp.tip ? `<br><strong>⚡ Chốt nhanh:</strong> ${escapeHtml(exp.tip)}` : ""
+            }${exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}</span>` : ""
+            }</div>`;
         } else if (card) {
           explainHtml = `<div class="speed-keywords">
             <strong>📚 ${escapeHtml(card.title)}:</strong> ${escapeHtml(card.summary)}<br>
@@ -1887,6 +1963,7 @@
       progress: state.progress,
       lastPosition: state.lastPosition,
       notes: state.notes,
+      pins: state.pins,
       settings: {
         requeueEnabled: state.requeueEnabled,
         highlightEnabled: state.highlightEnabled,
@@ -1915,6 +1992,10 @@
       if (parsed && parsed.notes && typeof parsed.notes === "object" && !Array.isArray(parsed.notes)) {
         state.notes = sanitizeNotesMap(parsed.notes);
         saveNotes();
+      }
+      if (parsed && parsed.pins && typeof parsed.pins === "object") {
+        state.pins = sanitizePinsMap(parsed.pins);
+        savePins();
       }
       if (parsed && parsed.settings && typeof parsed.settings === "object") {
         if (typeof parsed.settings.requeueEnabled === "boolean") {
@@ -2513,8 +2594,7 @@
       renderAiModelSelects();
       setStatusBox(
         "ai-config-status",
-        `✓ Kết nối thành công! Đã nạp ${freeModels.length} model Free Tier${
-          extraModels.length ? ` (ẩn ${extraModels.length} model ngoài danh sách Free)` : ""
+        `✓ Kết nối thành công! Đã nạp ${freeModels.length} model Free Tier${extraModels.length ? ` (ẩn ${extraModels.length} model ngoài danh sách Free)` : ""
         }.`,
         "ok"
       );
@@ -3116,6 +3196,12 @@
         return;
       }
 
+      if (key === "g") {
+        e.preventDefault();
+        togglePin(item.qid);
+        return;
+      }
+
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         studyPrev();
@@ -3265,6 +3351,11 @@
 
     $("btn-study-prev").addEventListener("click", studyPrev);
     $("btn-study-next").addEventListener("click", studyNext);
+    $("btn-study-pin")?.addEventListener("click", (e) => {
+      const item = getCurrentStudyItem();
+      if (item) togglePin(item.qid);
+      e.currentTarget.blur();
+    });
     $("btn-toggle-hint").addEventListener("click", () => {
       const item = getCurrentStudyItem();
       if (!item) return;
@@ -3543,6 +3634,7 @@
     loadProgress();
     loadStudyPrefs();
     loadNotes();
+    loadPins();
     loadAiConfig();
     bindEvents();
     initSyncUI();

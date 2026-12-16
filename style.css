@@ -1922,6 +1922,62 @@ kbd {
   border-radius: 50%;
 }
 
+/* ================= PIN QUESTION FEATURE ================= */
+.q-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-pin:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.btn-pin.is-pinned {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pill-count-pin {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.gplx-cell.has-pin::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.dot-pin-corner {
+  background: var(--accent);
+  border-radius: 50%;
+}
+
 /* ================= FULL 4-OPTION REVIEW LIST ================= */
 .review-options {
   display: flex;
