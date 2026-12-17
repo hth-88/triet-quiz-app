@@ -191,10 +191,9 @@
     studyStatusFilter: "all", // 'all' | 'todo' | 'wrong' | 'correct' | 'warn' | 'pinned'
     shuffleQuestions: false,
     shuffleOptions: false,
-    dedupEnabled: false,
-    duplicateIds: new Set(),
     studyQueue: [], // [{ qid, optionOrder, selectedKey }]
     studyIndex: 0,
+    studyFurthestIndex: 0,
     showHint: false,
     showExplain: false,
     requeueNear: true,
@@ -377,7 +376,6 @@
     let requeueNear = true;
     let requeueFar = false;
     let highlightEnabled = true;
-    let dedupEnabled = false;
     try {
       const raw = localStorage.getItem(STUDY_PREFS_KEY);
       if (raw) {
@@ -394,29 +392,22 @@
           if (typeof parsed.highlightEnabled === "boolean") {
             highlightEnabled = parsed.highlightEnabled;
           }
-          if (typeof parsed.dedupEnabled === "boolean") {
-            dedupEnabled = parsed.dedupEnabled;
-          }
         }
       }
     } catch {
       requeueNear = true;
       requeueFar = false;
       highlightEnabled = true;
-      dedupEnabled = false;
     }
     state.requeueNear = requeueNear;
     state.requeueFar = requeueFar;
     state.highlightEnabled = highlightEnabled;
-    state.dedupEnabled = dedupEnabled;
     const reqNearEl = $("opt-requeue-near");
     const reqFarEl = $("opt-requeue-far");
     const hlEl = $("opt-highlight-kw");
-    const dedupEl = $("opt-dedup");
     if (reqNearEl) reqNearEl.checked = requeueNear;
     if (reqFarEl) reqFarEl.checked = requeueFar;
     if (hlEl) hlEl.checked = highlightEnabled;
-    if (dedupEl) dedupEl.checked = dedupEnabled;
   }
 
   function saveStudyPrefs() {
@@ -428,7 +419,6 @@
           requeueNear: state.requeueNear,
           requeueFar: state.requeueFar,
           highlightEnabled: state.highlightEnabled,
-          dedupEnabled: state.dedupEnabled,
         })
       );
     } catch {
@@ -712,7 +702,7 @@
   }
 
   function updateHeaderStats() {
-    const total = state.questions.length || 511;
+    const total = state.questions.length || 484;
     let correct = 0;
     let mastered = 0;
     for (const q of state.questions) {
@@ -785,39 +775,7 @@
     }
   }
 
-  // ---------------- DEDUPLICATION & TOPIC FILTER ----------------
-  function normalizeQuestionSignature(q) {
-    const norm = (s) =>
-      String(s || "")
-        .normalize("NFC")
-        .toLowerCase()
-        .replace(/\s+/g, " ")
-        .trim();
-    const optSig = Object.values(q.options || {})
-      .map(norm)
-      .sort()
-      .join("|");
-    return `${norm(q.question)}||${optSig}`;
-  }
-
-  function computeDuplicateIds() {
-    const seen = new Set();
-    const dups = new Set();
-    for (const q of state.questions) {
-      const sig = normalizeQuestionSignature(q);
-      if (seen.has(sig)) {
-        dups.add(q.id);
-      } else {
-        seen.add(sig);
-      }
-    }
-    state.duplicateIds = dups;
-    const dedupLabel = $("opt-dedup-label");
-    if (dedupLabel) {
-      dedupLabel.textContent = `Ẩn câu trùng lặp (${dups.size})`;
-    }
-  }
-
+  // ---------------- TOPIC FILTER ----------------
   function renderStudyTopicOptions() {
     const selectEl = $("study-topic-select");
     if (!selectEl) return;
@@ -825,7 +783,6 @@
     const chFilter = state.studyChapter;
     const basePool = state.questions.filter((q) => {
       if (chFilter !== "all" && String(q.chapter) !== String(chFilter)) return false;
-      if (state.dedupEnabled && state.duplicateIds.has(q.id)) return false;
       return true;
     });
 
@@ -860,7 +817,6 @@
     return state.questions.filter((q) => {
       if (state.studyChapter !== "all" && String(q.chapter) !== String(state.studyChapter)) return false;
       if (state.studyTopic !== "all" && q.theory_id !== state.studyTopic) return false;
-      if (state.dedupEnabled && state.duplicateIds.has(q.id)) return false;
       return true;
     });
   }
@@ -903,6 +859,7 @@
   function resetRequeue() {
     state.requeueList = [];
     state.activeRequeueItem = null;
+    state.studyFurthestIndex = state.studyIndex;
   }
 
   function scheduleRequeue(qid) {
@@ -1035,6 +992,7 @@
     } else {
       state.studyIndex = 0;
     }
+    state.studyFurthestIndex = state.studyIndex;
 
     state.showHint = false;
     state.showExplain = false;
@@ -1294,6 +1252,15 @@
     return `<div class="review-options">${rows}</div>`;
   }
 
+  function formatStructuredExplainHtml(exp) {
+    if (!exp || !exp.why) return "";
+    const parts = [`<strong>✓ Tại sao đáp án đúng:</strong> ${escapeHtml(exp.why)}`];
+    if (exp.wrong_why) {
+      parts.push(`<strong>✗ Tại sao các đáp án nhiễu sai:</strong> ${escapeHtml(exp.wrong_why)}`);
+    }
+    return parts.join("<br>");
+  }
+
   function renderHintAndExplanation(question, answered, isWrong) {
     const hintBox = $("study-hint-box");
     const explainBox = $("study-explain-box");
@@ -1334,15 +1301,11 @@
 
     if (exp && exp.why) {
       $("study-explain-title").textContent = `Giải thích câu ${question.number} (Chương ${question.chapter})`;
-      $("study-explain-body").textContent = exp.why;
+      $("study-explain-body").innerHTML = formatStructuredExplainHtml(exp);
       kwEl.innerHTML = exp.tip
         ? `<span class="keyword-chip">⚡ Chốt nhanh: ${escapeHtml(exp.tip)}</span>`
         : "";
-      if (exp.warn) {
-        trapEl.hidden = true;
-      } else {
-        trapEl.hidden = true;
-      }
+      trapEl.hidden = true;
       explainBox.hidden = false;
       renderProfilesInto("study-profile-box", question);
       renderPersonalNote(question, answered, isWrong);
@@ -1571,6 +1534,9 @@
     flushPersonalNoteSave();
     state.activeRequeueItem = null;
     state.studyIndex = idx;
+    if (idx > state.studyFurthestIndex) {
+      state.studyFurthestIndex = idx;
+    }
     const item = state.studyQueue[state.studyIndex];
     state.showHint = false;
     state.showExplain = item.selectedKey !== null;
@@ -1638,7 +1604,8 @@
 
   function studyNext() {
     flushPersonalNoteSave();
-    if (isRequeueActive() && state.requeueList.length > 0) {
+    const isReviewingVisited = !state.activeRequeueItem && state.studyIndex < state.studyFurthestIndex;
+    if (!isReviewingVisited && isRequeueActive() && state.requeueList.length > 0) {
       for (const r of state.requeueList) {
         r.delay -= 1;
       }
@@ -1738,7 +1705,7 @@
 
         let noteHtml = "";
         if (exp?.why) {
-          noteHtml = `<div class="speed-keywords"><strong>Giải thích:</strong> ${escapeHtml(exp.why)}${exp.tip ? `<br><strong>⚡ Mẹo nhớ:</strong> ${escapeHtml(exp.tip)}` : ""
+          noteHtml = `<div class="speed-keywords">${formatStructuredExplainHtml(exp)}${exp.tip ? `<br><strong>⚡ Mẹo nhớ:</strong> ${escapeHtml(exp.tip)}` : ""
             }${exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý:</strong> ${escapeHtml(exp.warn)}</span>` : ""
             }</div>`;
         } else if (card) {
@@ -1777,7 +1744,7 @@
   }
 
   // ---------------- TAB 3: MOCK EXAM (50Q / 40M — FLEXIBLE MULTI-CHAPTER) ----------------
-  const CHAPTER_TOTALS = { 1: 168, 2: 155, 3: 188 };
+  const CHAPTER_TOTALS = { 1: 160, 2: 151, 3: 173 };
 
   function computeExamDistribution(chapters, total = 50) {
     const clean = [...new Set(chapters)].filter((c) => c === 1 || c === 2 || c === 3).sort((a, b) => a - b);
@@ -1869,7 +1836,7 @@
     }
     stopExamTimer();
     const pickChapter = (ch, count) => {
-      const pool = state.questions.filter((q) => q.chapter === ch && !state.duplicateIds.has(q.id));
+      const pool = state.questions.filter((q) => q.chapter === ch);
       return shuffleArray(pool).slice(0, count);
     };
 
@@ -2038,7 +2005,7 @@
 
     if (exp && exp.why) {
       $("exam-explain-title").textContent = `Giải thích câu ${q.number} (Chương ${q.chapter})`;
-      $("exam-explain-body").textContent = exp.why;
+      $("exam-explain-body").innerHTML = formatStructuredExplainHtml(exp);
       kwEl.innerHTML = exp.tip
         ? `<span class="keyword-chip">⚡ Chốt nhanh: ${escapeHtml(exp.tip)}</span>`
         : "";
@@ -2250,7 +2217,7 @@
 
         let explainHtml = "";
         if (exp?.why) {
-          explainHtml = `<div class="speed-keywords"><strong>📚 Giải thích:</strong> ${escapeHtml(exp.why)}${exp.tip ? `<br><strong>⚡ Chốt nhanh:</strong> ${escapeHtml(exp.tip)}` : ""
+          explainHtml = `<div class="speed-keywords">${formatStructuredExplainHtml(exp)}${exp.tip ? `<br><strong>⚡ Chốt nhanh:</strong> ${escapeHtml(exp.tip)}` : ""
             }${exp.warn ? `<br><span style="color: var(--warn)">⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}</span>` : ""
             }</div>`;
         } else if (card) {
@@ -2807,7 +2774,6 @@
         requeueNear: state.requeueNear,
         requeueFar: state.requeueFar,
         highlightEnabled: state.highlightEnabled,
-        dedupEnabled: state.dedupEnabled,
       },
     };
   }
@@ -2859,11 +2825,6 @@
           state.highlightEnabled = parsed.settings.highlightEnabled;
           const hlEl = $("opt-highlight-kw");
           if (hlEl) hlEl.checked = state.highlightEnabled;
-        }
-        if (typeof parsed.settings.dedupEnabled === "boolean") {
-          state.dedupEnabled = parsed.settings.dedupEnabled;
-          const dedupEl = $("opt-dedup");
-          if (dedupEl) dedupEl.checked = state.dedupEnabled;
         }
         saveStudyPrefs();
       }
@@ -4218,13 +4179,6 @@
       saveStudyPrefs();
       renderStudyCard();
     });
-    $("opt-dedup")?.addEventListener("change", (e) => {
-      state.dedupEnabled = e.target.checked;
-      e.target.blur();
-      saveStudyPrefs();
-      renderStudyTopicOptions();
-      buildStudyQueue();
-    });
 
     $("btn-study-reset-filter").addEventListener("click", () => {
       state.studyStatusFilter = "all";
@@ -4661,7 +4615,6 @@
       state.questions = questions;
       state.questionsById = new Map(questions.map((q) => [q.id, q]));
       state.theoryById = new Map(cards.map((c) => [c.id, c]));
-      computeDuplicateIds();
       syncQuestionCountLabels();
       renderStudyTopicOptions();
 

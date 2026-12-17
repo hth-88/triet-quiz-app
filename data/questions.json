@@ -1708,20 +1708,6 @@
     "theory_id": "c1_02"
   },
   {
-    "id": "C1_123",
-    "chapter": 1,
-    "number": 123,
-    "question": "Điền cụm từ đúng vào chỗ trống sau:... là lý luận về phương pháp, là hệ thống các quan điểm, các nguyên tắc chỉ đạo con người tìm tòi, xây dựng, lựa chọn và vận dụng các phương pháp trong nhận thức và thực tiễn.",
-    "options": {
-      "A": "Triết học",
-      "B": "Thế giới quan",
-      "C": "Ý thức xã hội",
-      "D": "Phương pháp luận"
-    },
-    "answer": "D",
-    "theory_id": "c1_02"
-  },
-  {
     "id": "C1_124",
     "chapter": 1,
     "number": 124,
@@ -1734,34 +1720,6 @@
     },
     "answer": "B",
     "theory_id": "c1_11"
-  },
-  {
-    "id": "C1_125",
-    "chapter": 1,
-    "number": 125,
-    "question": "Bộ phận giữ vai trò là thế giới quan và phương pháp luận chung nhất của chủ nghĩa Mác - Lênin là:",
-    "options": {
-      "A": "Triết học Mác - Lênin",
-      "B": "Kinh tế - chính trị học Mác - Lênin",
-      "C": "Chủ nghĩa xã hội khoa học",
-      "D": "Tất cả các phương án đều sai"
-    },
-    "answer": "A",
-    "theory_id": "c1_02"
-  },
-  {
-    "id": "C1_126",
-    "chapter": 1,
-    "number": 126,
-    "question": "Trong chủ nghĩa Mác - Lênin, bộ phận lí luận có chức năng làm sáng tỏ bản chất và những quy luật chung nhất của mọi sự vận động, phát triển của thế giới là:",
-    "options": {
-      "A": "Triết học Mác - Lênin",
-      "B": "Kinh tế - chính trị học Mác - Lênin",
-      "C": "Chủ nghĩa xã hội khoa học",
-      "D": "Tất cả các phương án đều sai"
-    },
-    "answer": "A",
-    "theory_id": "c1_12"
   },
   {
     "id": "C1_127",
@@ -1806,20 +1764,6 @@
     "theory_id": "c1_11"
   },
   {
-    "id": "C1_130",
-    "chapter": 1,
-    "number": 130,
-    "question": "Cuộc cách mạng công nghiệp lần thứ nhất trong phương thức sản xuất tư bản chủ nghĩa diễn ra đầu tiên ở quốc gia nào?",
-    "options": {
-      "A": "Anh",
-      "B": "Pháp",
-      "C": "Đức",
-      "D": "Nga"
-    },
-    "answer": "A",
-    "theory_id": "c1_11"
-  },
-  {
     "id": "C1_131",
     "chapter": 1,
     "number": 131,
@@ -1832,48 +1776,6 @@
     },
     "answer": "B",
     "theory_id": "c1_07"
-  },
-  {
-    "id": "C1_132",
-    "chapter": 1,
-    "number": 132,
-    "question": "Công lao lớn nhất của L. Phoiơbắc là...",
-    "options": {
-      "A": "Đấu tranh chống chủ nghĩa duy vật",
-      "B": "Đấu tranh chống chủ nghĩa duy tâm và tôn giáo",
-      "C": "Đấu tranh chống phương pháp siêu hình",
-      "D": "Tất cả các phương án đều sai"
-    },
-    "answer": "B",
-    "theory_id": "c1_02"
-  },
-  {
-    "id": "C1_133",
-    "chapter": 1,
-    "number": 133,
-    "question": "Điền từ vào chỗ trống sau: C. Mác và Ph. Ăngghen đã phê phán tính chất... trong triết học G.W.Ph. Hêghen",
-    "options": {
-      "A": "Duy vật chất phác",
-      "B": "Duy vật siêu hình",
-      "C": "Duy tâm thần bí",
-      "D": "Duy tâm chủ quan"
-    },
-    "answer": "C",
-    "theory_id": "c1_03"
-  },
-  {
-    "id": "C1_134",
-    "chapter": 1,
-    "number": 134,
-    "question": "Một trong những tiền đề quan trọng cho bước chuyển biến tư tưởng của C. Mác và Ph. Ăngghen từ thế giới quan duy tâm sang thế giới quan duy vật là:",
-    "options": {
-      "A": "Phép biện chứng của G.W.Ph. Hêghen",
-      "B": "Chủ nghĩa duy vật vô thần của L. Phoiơbắc",
-      "C": "Tư tưởng kinh tế của A. Xmít",
-      "D": "Tư tưởng xã hội chủ nghĩa của H. Xanh Ximông"
-    },
-    "answer": "B",
-    "theory_id": "c1_02"
   },
   {
     "id": "C1_135",
@@ -2195,20 +2097,6 @@
       "D": "Chủ nghĩa kinh nghiệm"
     },
     "answer": "D",
-    "theory_id": "c1_04"
-  },
-  {
-    "id": "C1_158",
-    "chapter": 1,
-    "number": 158,
-    "question": "Những nhà triết học nào xem thường kinh nghiệm, xa rời cuộc sống?",
-    "options": {
-      "A": "Chủ nghĩa kinh nghiệm",
-      "B": "Chủ nghĩa duy vật biện chứng",
-      "C": "Chủ nghĩa kinh viện",
-      "D": "Chủ nghĩa duy vật siêu hình"
-    },
-    "answer": "C",
     "theory_id": "c1_04"
   },
   {
@@ -3094,20 +2982,6 @@
     "theory_id": "c2_02"
   },
   {
-    "id": "C2_054",
-    "chapter": 2,
-    "number": 54,
-    "question": "Theo chủ nghĩa duy vật biện chứng, thế giới thống nhất ở:",
-    "options": {
-      "A": "Tính chủ quan",
-      "B": "Sự tồn tại",
-      "C": "Tính vật chất",
-      "D": "Tính phổ biến"
-    },
-    "answer": "C",
-    "theory_id": "c2_09"
-  },
-  {
     "id": "C2_055",
     "chapter": 2,
     "number": 55,
@@ -3148,20 +3022,6 @@
     },
     "answer": "B",
     "theory_id": "c2_04"
-  },
-  {
-    "id": "C2_058",
-    "chapter": 2,
-    "number": 58,
-    "question": "Theo chủ nghĩa duy vật biện chứng, yếu tố nào đóng vai trò là nguồn gốc cơ bản, trực tiếp và quan trọng nhất quyết định sự ra đời và phát triển của ý thức?",
-    "options": {
-      "A": "Mối quan hệ giữa con người với thế giới khách quan",
-      "B": "Bộ não người",
-      "C": "Lao động",
-      "D": "Ngôn ngữ"
-    },
-    "answer": "C",
-    "theory_id": "c2_03"
   },
   {
     "id": "C2_059",
@@ -3330,20 +3190,6 @@
     },
     "answer": "D",
     "theory_id": "c2_04"
-  },
-  {
-    "id": "C2_071",
-    "chapter": 2,
-    "number": 71,
-    "question": "Chọn phương án đúng nhất: Tuyệt đối hóa vai trò của ý thức sẽ mắc phải sai lầm...",
-    "options": {
-      "A": "Chủ quan duy ý chí",
-      "B": "Ngụy biện",
-      "C": "Bảo thủ, trì trệ, thụ động",
-      "D": "Phiến diện"
-    },
-    "answer": "A",
-    "theory_id": "c2_02"
   },
   {
     "id": "C2_072",
@@ -4015,20 +3861,6 @@
     },
     "answer": "C",
     "theory_id": "c2_08"
-  },
-  {
-    "id": "C2_120",
-    "chapter": 2,
-    "number": 120,
-    "question": "Nguyên tắc phát triển giúp chúng ta khắc phục được tư tưởng:",
-    "options": {
-      "A": "Nôn nóng, tả khuynh",
-      "B": "Chiết trung, ngụy biện",
-      "C": "Phiến diện, siêu hình",
-      "D": "Bảo thủ, trì trệ, định kiến"
-    },
-    "answer": "D",
-    "theory_id": "c2_04"
   },
   {
     "id": "C2_121",
@@ -5417,34 +5249,6 @@
     "theory_id": "c3_01"
   },
   {
-    "id": "C3_065",
-    "chapter": 3,
-    "number": 65,
-    "question": "Điền từ vào chỗ trống: Sản xuất vật chất là quá trình con người sử dụng….......tác động vào tự nhiên, cải biến các dạng vật chất của giới tự nhiên nhằm tạo ra của cải vật chất thỏa mãn nhu cầu tồn tại và phát triển của con người.",
-    "options": {
-      "A": "Công cụ lao động",
-      "B": "Sức mạnh tinh thần",
-      "C": "Đối tượng lao động",
-      "D": "Năng suất lao động"
-    },
-    "answer": "A",
-    "theory_id": "c3_01"
-  },
-  {
-    "id": "C3_066",
-    "chapter": 3,
-    "number": 66,
-    "question": "Sản xuất xã hội bao gồm:",
-    "options": {
-      "A": "Sản xuất vật chất",
-      "B": "Sản xuất tinh thần",
-      "C": "Sản xuất ra bản thân con người",
-      "D": "Cả A, B, C"
-    },
-    "answer": "D",
-    "theory_id": "c3_01"
-  },
-  {
     "id": "C3_067",
     "chapter": 3,
     "number": 67,
@@ -5585,20 +5389,6 @@
     "theory_id": "c3_02"
   },
   {
-    "id": "C3_077",
-    "chapter": 3,
-    "number": 77,
-    "question": "Điền từ thích hợp vào chỗ trống: ………về tư liệu sản xuất là quan hệ giữa các tập đoàn người trong việc chiếm hữu, sử dụng các tư liệu sản xuất xã hội",
-    "options": {
-      "A": "Quan hệ sở hữu",
-      "B": "Quan hệ quản lý",
-      "C": "Quan hệ phân phối",
-      "D": "Không có đáp án đúng"
-    },
-    "answer": "A",
-    "theory_id": "c3_02"
-  },
-  {
     "id": "C3_078",
     "chapter": 3,
     "number": 78,
@@ -5611,62 +5401,6 @@
     },
     "answer": "B",
     "theory_id": "c3_05"
-  },
-  {
-    "id": "C3_079",
-    "chapter": 3,
-    "number": 79,
-    "question": "Chọn phương án đúng nhất để điền từ thích hợp vào chỗ trống: Quan hệ sở hữu về …… là quan hệ giữa các tập đoàn người trong việc chiếm hữu, sử dụng các tư liệu sản xuất xã hội",
-    "options": {
-      "A": "Tư liệu sinh hoạt",
-      "B": "Tư liệu sản xuất",
-      "C": "Tư liệu tiêu dùng",
-      "D": "Không có đáp án đúng"
-    },
-    "answer": "B",
-    "theory_id": "c3_02"
-  },
-  {
-    "id": "C3_080",
-    "chapter": 3,
-    "number": 80,
-    "question": "Theo chủ nghĩa duy vật lịch sử, trong xã hội có giai cấp:",
-    "options": {
-      "A": "Bất cứ giai cấp nào cũng có thể làm cho hệ tư tưởng của nó trở thành hệ tư tưởng thống trị trong toàn xã hội",
-      "B": "Chỉ có đội ngũ trí thức mới có thể làm cho hệ tư tưởng của nó trở thành hệ tư tưởng thống trị trong toàn xã hội",
-      "C": "Chỉ có giai cấp nắm quyền sở hữu tư liệu sản xuất chủ yếu mới có thể làm cho hệ tư tưởng của nó trở thành hệ tư tưởng thống trị trong toàn xã hội",
-      "D": "Chỉ có giai cấp ưu tú trong xã hội mới có thể làm cho hệ tư tưởng của nó trở thành tư tưởng thống trị trong toàn xã hội"
-    },
-    "answer": "C",
-    "theory_id": "c3_02"
-  },
-  {
-    "id": "C3_081",
-    "chapter": 3,
-    "number": 81,
-    "question": "Theo quan điểm của chủ nghĩa duy vật tầm thường, yếu tố duy nhất quyết định sự phát triển của xã hội là:",
-    "options": {
-      "A": "Kinh tế",
-      "B": "Sản xuất tinh thần",
-      "C": "Điều kiện tự nhiên",
-      "D": "Dân số"
-    },
-    "answer": "A",
-    "theory_id": "c3_09"
-  },
-  {
-    "id": "C3_082",
-    "chapter": 3,
-    "number": 82,
-    "question": "Xét đến cùng nhân tố quyết định sự thắng lợi của một chế độ xã hội mới theo quan điểm của chủ nghĩa duy vật lịch sử là:",
-    "options": {
-      "A": "Sức mạnh của nhà nước",
-      "B": "Sức mạnh của pháp luật",
-      "C": "Năng suất lao động xã hội",
-      "D": "Hiệu quả hoạt động của hệ thống chính trị"
-    },
-    "answer": "C",
-    "theory_id": "c3_01"
   },
   {
     "id": "C3_083",
@@ -5753,48 +5487,6 @@
     "theory_id": "c3_02"
   },
   {
-    "id": "C3_089",
-    "chapter": 3,
-    "number": 89,
-    "question": "Điền cụm từ vào chỗ trống sau: Theo chủ nghĩa duy vật lịch sử, cơ sở hạ tầng là phương diện... của xã hội.",
-    "options": {
-      "A": "Kinh tế",
-      "B": "Chính trị",
-      "C": "Xã hội",
-      "D": "Văn hóa"
-    },
-    "answer": "A",
-    "theory_id": "c3_06"
-  },
-  {
-    "id": "C3_090",
-    "chapter": 3,
-    "number": 90,
-    "question": "Điền cụm từ thích hợp vào chỗ trống sau: Quy luật quan hệ sản xuất phù hợp với trình độ phát triển của lực lượng sản xuất là..................của sự vận động và phát triển xã hội.",
-    "options": {
-      "A": "Quy luật cơ bản nhất",
-      "B": "Quy luật đặc thù",
-      "C": "Quy luật riêng",
-      "D": "Không có đáp án đúng"
-    },
-    "answer": "A",
-    "theory_id": "c3_02"
-  },
-  {
-    "id": "C3_091",
-    "chapter": 3,
-    "number": 91,
-    "question": "Điền cụm từ thích hợp vào chỗ trống sau: Sự phù hợp giữa quan hệ sản xuất với trình độ phát triển của lực lượng sản xuất đòi hỏi tất yếu thiết lập..............về tư liệu sản xuất chủ yếu.",
-    "options": {
-      "A": "chế độ tư hữu tư bản chủ nghĩa",
-      "B": "chế độ công hữu",
-      "C": "chế độ tư hữu",
-      "D": "không có đáp án đúng"
-    },
-    "answer": "B",
-    "theory_id": "c3_02"
-  },
-  {
     "id": "C3_092",
     "chapter": 3,
     "number": 92,
@@ -5835,20 +5527,6 @@
     },
     "answer": "D",
     "theory_id": "c3_04"
-  },
-  {
-    "id": "C3_095",
-    "chapter": 3,
-    "number": 95,
-    "question": "Điền cụm từ thích hợp vào chỗ trống sau: …………là toàn bộ những quan hệ sản xuất của một xã hội trong sự vận động hiện thực của chúng hợp thành cơ cấu kinh tế của xã hội đó.",
-    "options": {
-      "A": "Cơ sở hạ tầng",
-      "B": "Quan hệ sản xuất",
-      "C": "Lực lượng sản xuất",
-      "D": "Kiến trúc thượng tầng"
-    },
-    "answer": "A",
-    "theory_id": "c3_03"
   },
   {
     "id": "C3_096",
@@ -6367,20 +6045,6 @@
     },
     "answer": "C",
     "theory_id": "c3_12"
-  },
-  {
-    "id": "C3_133",
-    "chapter": 3,
-    "number": 133,
-    "question": "Theo chủ nghĩa duy vật lịch sử, nếu quan hệ sản xuất không phù hợp với trình độ phát triển của lực lượng sản xuất, thì...",
-    "options": {
-      "A": "Thúc đẩy sự phát triển của lực lượng sản xuất",
-      "B": "Kìm hãm sự phát triển của lực lượng sản xuất",
-      "C": "Không làm thay đổi sự phát triển của lực lượng sản xuất",
-      "D": "Vừa thúc đẩy và vừa kìm hãm sự phát triển của lực lượng sản xuất"
-    },
-    "answer": "B",
-    "theory_id": "c3_02"
   },
   {
     "id": "C3_134",
@@ -7055,20 +6719,6 @@
     "theory_id": "c3_02"
   },
   {
-    "id": "C3_182",
-    "chapter": 3,
-    "number": 182,
-    "question": "Theo chủ nghĩa duy vật lịch sử: Yếu tố nào sau đây KHÔNG thuộc cấu trúc của hình thái kinh tế - xã hội?",
-    "options": {
-      "A": "Lực lượng sản xuất",
-      "B": "Quan hệ sản xuất",
-      "C": "Kiến trúc thượng tầng",
-      "D": "Điều kiện tự nhiên"
-    },
-    "answer": "D",
-    "theory_id": "c3_04"
-  },
-  {
     "id": "C3_183",
     "chapter": 3,
     "number": 183,
@@ -7081,20 +6731,6 @@
     },
     "answer": "A",
     "theory_id": "c3_08"
-  },
-  {
-    "id": "C3_184",
-    "chapter": 3,
-    "number": 184,
-    "question": "Theo chủ nghĩa duy vật lịch sử, cách mạng xã hội giữ vai trò là một trong những... của sự phát triển xã hội.",
-    "options": {
-      "A": "Hình thức, động lực",
-      "B": "Phương thức, động lực",
-      "C": "Phương hướng, động lực",
-      "D": "Mục tiêu, động lực"
-    },
-    "answer": "B",
-    "theory_id": "c3_01"
   },
   {
     "id": "C3_185",
@@ -7123,20 +6759,6 @@
     },
     "answer": "B",
     "theory_id": "c3_09"
-  },
-  {
-    "id": "C3_187",
-    "chapter": 3,
-    "number": 187,
-    "question": "Chọn phương án SAI: Theo chủ nghĩa duy vật lịch sử, nhà nước...",
-    "options": {
-      "A": "Ra đời cùng sự xuất hiện của con người",
-      "B": "Là sản phẩm và biểu hiện của những mâu thuẫn đối kháng giai cấp không thể điều hòa được",
-      "C": "Xuất hiện và tồn tại trong một giai đoạn phát triển nhất định của xã hội loài người",
-      "D": "Xuất hiện và tồn tại trong những xã hội có đối kháng giai cấp"
-    },
-    "answer": "A",
-    "theory_id": "c3_07"
   },
   {
     "id": "C3_188",

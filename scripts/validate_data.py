@@ -10,7 +10,7 @@ QUESTIONS_PATH = ROOT / "data" / "questions.json"
 THEORY_PATH = ROOT / "data" / "theory_cards.json"
 EXPLANATIONS_PATH = ROOT / "data" / "explanations.json"
 
-EXPECTED_COUNTS = {1: 168, 2: 155, 3: 188}
+EXPECTED_COUNTS = {1: 160, 2: 151, 3: 173}
 
 
 def main() -> int:
@@ -81,12 +81,11 @@ def main() -> int:
         if counts[ch] != exp:
             errors.append(f"Chapter {ch}: expected {exp} questions, got {counts[ch]}")
         nums = chapter_nums[ch]
-        if nums != list(range(1, exp + 1)):
-            missing = sorted(set(range(1, exp + 1)) - set(nums))
-            errors.append(f"Chapter {ch}: sequence mismatch, missing={missing[:10]}")
+        if nums != sorted(nums) or len(nums) != len(set(nums)):
+            errors.append(f"Chapter {ch}: question numbers are not strictly increasing")
 
     total = len(questions)
-    print(f"Stats: Total={total} | C1={counts[1]}/168 | C2={counts[2]}/155 | C3={counts[3]}/188")
+    print(f"Stats: Total={total} | C1={counts[1]}/{EXPECTED_COUNTS[1]} | C2={counts[2]}/{EXPECTED_COUNTS[2]} | C3={counts[3]}/{EXPECTED_COUNTS[3]}")
     if theory_ids is not None:
         tagged = sum(1 for q in questions if q.get("theory_id") in theory_ids)
         print(f"Theory tags: {tagged}/{total} valid (cards={len(theory_ids)})")
@@ -100,7 +99,7 @@ def main() -> int:
             if not isinstance(entry, dict):
                 errors.append(f"explanations.json: missing {qid}")
                 continue
-            for field in ("hint", "why", "tip"):
+            for field in ("hint", "why", "wrong_why", "tip"):
                 if not isinstance(entry.get(field), str) or not entry[field].strip():
                     errors.append(f"explanations.json: {qid} empty '{field}'")
             if not isinstance(entry.get("warn", ""), str):
@@ -120,7 +119,7 @@ def main() -> int:
             print(f"  - {err}")
         return 1
 
-    print(f"PASS: {total}/511 questions validated cleanly!")
+    print(f"PASS: {total}/484 questions validated cleanly!")
     return 0
 
 
