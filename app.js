@@ -197,10 +197,11 @@
     studyIndex: 0,
     showHint: false,
     showExplain: false,
-    requeueEnabled: true,
+    requeueNear: true,
+    requeueFar: false,
     highlightEnabled: true,
-    requeueList: [], // [{ qid, delay }]
-    activeRequeueItem: null, // { qid, optionOrder, selectedKey } | null
+    requeueList: [], // [{ qid, delay, tier: 'near' | 'far' }]
+    activeRequeueItem: null, // { qid, optionOrder, selectedKey, tier } | null
     notes: {}, // { [qid]: string }
     pins: {}, // { [qid]: true }
     examHistory: [],
@@ -368,8 +369,13 @@
     }
   }
 
+  function isRequeueActive() {
+    return Boolean(state.requeueNear || state.requeueFar);
+  }
+
   function loadStudyPrefs() {
-    let requeueEnabled = true;
+    let requeueNear = true;
+    let requeueFar = false;
     let highlightEnabled = true;
     let dedupEnabled = false;
     try {
@@ -377,8 +383,13 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
-          if (typeof parsed.requeueEnabled === "boolean") {
-            requeueEnabled = parsed.requeueEnabled;
+          if (typeof parsed.requeueNear === "boolean") {
+            requeueNear = parsed.requeueNear;
+          } else if (typeof parsed.requeueEnabled === "boolean") {
+            requeueNear = parsed.requeueEnabled;
+          }
+          if (typeof parsed.requeueFar === "boolean") {
+            requeueFar = parsed.requeueFar;
           }
           if (typeof parsed.highlightEnabled === "boolean") {
             highlightEnabled = parsed.highlightEnabled;
@@ -389,17 +400,21 @@
         }
       }
     } catch {
-      requeueEnabled = true;
+      requeueNear = true;
+      requeueFar = false;
       highlightEnabled = true;
       dedupEnabled = false;
     }
-    state.requeueEnabled = requeueEnabled;
+    state.requeueNear = requeueNear;
+    state.requeueFar = requeueFar;
     state.highlightEnabled = highlightEnabled;
     state.dedupEnabled = dedupEnabled;
-    const reqEl = $("opt-requeue");
+    const reqNearEl = $("opt-requeue-near");
+    const reqFarEl = $("opt-requeue-far");
     const hlEl = $("opt-highlight-kw");
     const dedupEl = $("opt-dedup");
-    if (reqEl) reqEl.checked = requeueEnabled;
+    if (reqNearEl) reqNearEl.checked = requeueNear;
+    if (reqFarEl) reqFarEl.checked = requeueFar;
     if (hlEl) hlEl.checked = highlightEnabled;
     if (dedupEl) dedupEl.checked = dedupEnabled;
   }
@@ -409,7 +424,9 @@
       localStorage.setItem(
         STUDY_PREFS_KEY,
         JSON.stringify({
-          requeueEnabled: state.requeueEnabled,
+          requeueEnabled: isRequeueActive(),
+          requeueNear: state.requeueNear,
+          requeueFar: state.requeueFar,
           highlightEnabled: state.highlightEnabled,
           dedupEnabled: state.dedupEnabled,
         })
@@ -889,23 +906,28 @@
   }
 
   function scheduleRequeue(qid) {
-    if (!state.requeueEnabled || state.activeTab !== "study") return;
-    const delay = 3 + Math.floor(Math.random() * 3); // 3..5
-    const existing = state.requeueList.find((r) => r.qid === qid);
-    if (existing) {
-      existing.delay = delay;
-    } else {
-      state.requeueList.push({ qid, delay });
-    }
+    if (!isRequeueActive() || state.activeTab !== "study") return;
+    const upsertTier = (tier, minDelay, maxDelay) => {
+      const delay = minDelay + Math.floor(Math.random() * (maxDelay - minDelay + 1));
+      const existing = state.requeueList.find((r) => r.qid === qid && r.tier === tier);
+      if (existing) {
+        existing.delay = delay;
+      } else {
+        state.requeueList.push({ qid, delay, tier });
+      }
+    };
+    if (state.requeueNear) upsertTier("near", 3, 5);
+    if (state.requeueFar) upsertTier("far", 10, 15);
   }
 
-  function openRequeueQuestion(qid) {
+  function openRequeueQuestion(qid, tier = "near") {
     const q = state.questionsById.get(qid);
     if (!q) return false;
     state.activeRequeueItem = {
       qid: q.id,
       optionOrder: buildOptionOrder(q, state.shuffleOptions),
       selectedKey: null,
+      tier,
     };
     state.showHint = false;
     state.showExplain = false;
@@ -1397,7 +1419,14 @@
     const isWarn = hasCurriculumWarn(q.id);
     $("study-question-card").classList.toggle("is-curriculum-warn", isWarn);
     $("study-warn-badge").hidden = !isWarn;
-    $("study-requeue-badge").hidden = !isRequeueMode;
+    const reqBadge = $("study-requeue-badge");
+    reqBadge.hidden = !isRequeueMode;
+    if (isRequeueMode) {
+      reqBadge.textContent =
+        state.activeRequeueItem?.tier === "far"
+          ? "🔁 Ôn lại xa (10–15 câu)"
+          : "🔁 Ôn lại gần (3–5 câu)";
+    }
     const pinBtn = $("btn-study-pin");
     if (pinBtn) {
       const pinned = isPinned(q.id);
@@ -1484,7 +1513,7 @@
     });
 
     const hasMoreMain = state.studyIndex < state.studyQueue.length - 1;
-    const hasRequeuePending = state.requeueEnabled && state.requeueList.length > 0;
+    const hasRequeuePending = isRequeueActive() && state.requeueList.length > 0;
     $("btn-study-prev").disabled = state.studyIndex === 0 && !isRequeueMode;
     $("btn-study-next").disabled = !hasMoreMain && !hasRequeuePending;
 
@@ -1511,7 +1540,12 @@
       if (prog.streak >= 2) {
         prog.mastered = true;
       }
-      state.requeueList = state.requeueList.filter((r) => r.qid !== q.id);
+      if (state.activeRequeueItem && state.activeRequeueItem.tier === "near") {
+        // Keep any scheduled "far" (10-15) review intact when passing the "near" (3-5) check
+        state.requeueList = state.requeueList.filter((r) => !(r.qid === q.id && r.tier === "near"));
+      } else {
+        state.requeueList = state.requeueList.filter((r) => r.qid !== q.id);
+      }
     } else {
       prog.status = "wrong";
       prog.wrongCount = (prog.wrongCount || 0) + 1;
@@ -1604,14 +1638,14 @@
 
   function studyNext() {
     flushPersonalNoteSave();
-    if (state.requeueEnabled && state.requeueList.length > 0) {
+    if (isRequeueActive() && state.requeueList.length > 0) {
       for (const r of state.requeueList) {
         r.delay -= 1;
       }
       const dueIdx = state.requeueList.findIndex((r) => r.delay <= 0);
       if (dueIdx >= 0) {
         const [due] = state.requeueList.splice(dueIdx, 1);
-        if (openRequeueQuestion(due.qid)) return;
+        if (openRequeueQuestion(due.qid, due.tier)) return;
       }
     }
 
@@ -1623,9 +1657,9 @@
       return;
     }
 
-    if (state.requeueEnabled && state.requeueList.length > 0) {
+    if (isRequeueActive() && state.requeueList.length > 0) {
       const nextQueued = state.requeueList.shift();
-      if (nextQueued && openRequeueQuestion(nextQueued.qid)) return;
+      if (nextQueued && openRequeueQuestion(nextQueued.qid, nextQueued.tier)) return;
     }
 
     if (wasRequeue) {
@@ -2769,7 +2803,9 @@
       pins: state.pins,
       examHistory: state.examHistory,
       settings: {
-        requeueEnabled: state.requeueEnabled,
+        requeueEnabled: isRequeueActive(),
+        requeueNear: state.requeueNear,
+        requeueFar: state.requeueFar,
         highlightEnabled: state.highlightEnabled,
         dedupEnabled: state.dedupEnabled,
       },
@@ -2807,11 +2843,18 @@
         saveExamHistory();
       }
       if (parsed && parsed.settings && typeof parsed.settings === "object") {
-        if (typeof parsed.settings.requeueEnabled === "boolean") {
-          state.requeueEnabled = parsed.settings.requeueEnabled;
-          const reqEl = $("opt-requeue");
-          if (reqEl) reqEl.checked = state.requeueEnabled;
+        if (typeof parsed.settings.requeueNear === "boolean") {
+          state.requeueNear = parsed.settings.requeueNear;
+        } else if (typeof parsed.settings.requeueEnabled === "boolean") {
+          state.requeueNear = parsed.settings.requeueEnabled;
         }
+        if (typeof parsed.settings.requeueFar === "boolean") {
+          state.requeueFar = parsed.settings.requeueFar;
+        }
+        const reqNearEl = $("opt-requeue-near");
+        const reqFarEl = $("opt-requeue-far");
+        if (reqNearEl) reqNearEl.checked = state.requeueNear;
+        if (reqFarEl) reqFarEl.checked = state.requeueFar;
         if (typeof parsed.settings.highlightEnabled === "boolean") {
           state.highlightEnabled = parsed.settings.highlightEnabled;
           const hlEl = $("opt-highlight-kw");
@@ -4149,12 +4192,23 @@
       }
       renderStudyCard();
     });
-    $("opt-requeue").addEventListener("change", (e) => {
-      state.requeueEnabled = e.target.checked;
+    $("opt-requeue-near")?.addEventListener("change", (e) => {
+      state.requeueNear = e.target.checked;
       e.target.blur();
       saveStudyPrefs();
-      if (!state.requeueEnabled) {
-        resetRequeue();
+      if (!state.requeueNear) {
+        state.requeueList = state.requeueList.filter((r) => r.tier !== "near");
+        if (!isRequeueActive()) resetRequeue();
+        renderStudyCard();
+      }
+    });
+    $("opt-requeue-far")?.addEventListener("change", (e) => {
+      state.requeueFar = e.target.checked;
+      e.target.blur();
+      saveStudyPrefs();
+      if (!state.requeueFar) {
+        state.requeueList = state.requeueList.filter((r) => r.tier !== "far");
+        if (!isRequeueActive()) resetRequeue();
         renderStudyCard();
       }
     });
@@ -4536,6 +4590,30 @@
     window.addEventListener("keydown", handleKeydown);
   }
 
+  function syncQuestionCountLabels() {
+    const counts = { all: state.questions.length, 1: 0, 2: 0, 3: 0 };
+    for (const q of state.questions) {
+      if (counts[q.chapter] !== undefined) counts[q.chapter]++;
+    }
+
+    document.querySelectorAll("#study-chapter-pills .pill-btn").forEach((btn) => {
+      const ch = btn.dataset.chapter;
+      if (ch === "all") btn.textContent = `Tất cả (${counts.all})`;
+      else if (counts[ch] !== undefined) btn.textContent = `Chương ${ch} (${counts[ch]})`;
+    });
+
+    const speedAllBtn = document.querySelector("#speed-chapter-pills .pill-btn[data-chapter='all']");
+    if (speedAllBtn) {
+      speedAllBtn.textContent = `Tất cả (${counts.all})`;
+    }
+
+    [1, 2, 3].forEach((ch) => {
+      const chk = $(`exam-ch-${ch}`);
+      const span = chk?.closest(".exam-chapter-card")?.querySelector(".exam-chapter-text span");
+      if (span) span.textContent = `${counts[ch]} câu`;
+    });
+  }
+
   // ---------------- BOOTSTRAP ----------------
   async function init() {
     initTheme();
@@ -4584,6 +4662,7 @@
       state.questionsById = new Map(questions.map((q) => [q.id, q]));
       state.theoryById = new Map(cards.map((c) => [c.id, c]));
       computeDuplicateIds();
+      syncQuestionCountLabels();
       renderStudyTopicOptions();
 
       $("status-banner").hidden = true;
