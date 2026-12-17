@@ -60,7 +60,7 @@
         </div>
       </div>
 
-      <!-- 3 MINIMAL NAVIGATION TABS -->
+      <!-- 4 NAVIGATION TABS -->
       <nav class="mode-tabs" role="tablist" aria-label="Chế độ học">
         <button class="tab-btn active" data-tab="study" role="tab" aria-selected="true">
           🎯 Ôn tập
@@ -70,6 +70,9 @@
         </button>
         <button class="tab-btn" data-tab="exam" role="tab" aria-selected="false">
           ⏱️ Thi thử 50 câu
+        </button>
+        <button class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
+          📊 Phân tích &amp; Lịch sử
         </button>
       </nav>
     </header>
@@ -95,6 +98,13 @@
                   <button class="pill-btn" data-chapter="2">Chương 2 (155)</button>
                   <button class="pill-btn" data-chapter="3">Chương 3 (188)</button>
                 </div>
+              </div>
+
+              <div class="filter-group filter-group-sep">
+                <label for="study-topic-select" class="filter-label">Chủ đề nhỏ</label>
+                <select id="study-topic-select" class="topic-select" aria-label="Lọc theo chủ đề nhỏ">
+                  <option value="all">Tất cả chủ đề</option>
+                </select>
               </div>
 
               <div class="filter-group filter-group-sep">
@@ -132,6 +142,10 @@
                   <input type="checkbox" id="opt-highlight-kw" checked>
                   <span>Highlight từ khóa</span>
                 </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-dedup">
+                  <span id="opt-dedup-label">Ẩn câu trùng lặp (0)</span>
+                </label>
               </div>
 
               <div class="controls-actions">
@@ -160,6 +174,7 @@
                   <div class="q-badges">
                     <span id="study-pos" class="badge badge-neutral">1 / 511</span>
                     <span id="study-qid" class="badge badge-chapter">Chương 1 • Câu 1</span>
+                    <span id="study-topic-badge" class="badge badge-topic" hidden></span>
                     <span id="study-status-badge" class="badge badge-neutral">Chưa làm</span>
                     <span id="study-warn-badge" class="badge badge-warn-special" hidden>⚠ Câu đặc biệt (lệch giáo trình)</span>
                     <span id="study-requeue-badge" class="badge badge-requeue" hidden>🔁 Ôn lại câu vừa sai</span>
@@ -426,6 +441,7 @@
                 <button class="pill-btn" data-filter="all">Xem tất cả 50 câu</button>
               </div>
               <div class="result-btns">
+                <button id="btn-copy-exam-report" class="btn-secondary" type="button">📋 Copy báo cáo lỗi sai</button>
                 <button id="btn-ai-diag-exam" class="btn-ai" type="button">📊 AI Chẩn đoán điểm yếu</button>
                 <button id="btn-exam-change-mode" class="btn-secondary">Đổi chế độ thi</button>
                 <button id="btn-retake-exam" class="btn-primary">🔄 Thi đề mới</button>
@@ -434,6 +450,70 @@
           </div>
 
           <div id="exam-review-list" class="speed-list"></div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 4: ANALYTICS & EXAM HISTORY ================= -->
+      <section id="tab-analytics" class="tab-panel single-col" hidden>
+        <div class="card analytics-hero">
+          <div class="analytics-hero-head">
+            <div>
+              <h2>📊 Phân tích điểm yếu &amp; Lịch sử làm bài</h2>
+              <p class="muted-text">Tự động tổng hợp tỷ lệ đúng/sai theo chương, chủ đề nhỏ, câu hay sai và lịch sử thi thử.</p>
+            </div>
+            <div class="analytics-actions">
+              <button id="btn-analytics-retry-wrong" class="btn-primary" type="button">🔁 Ôn lại các câu đã sai</button>
+              <button id="btn-copy-ai-report" class="btn-secondary" type="button">📋 Copy báo cáo lỗi sai (Markdown)</button>
+            </div>
+          </div>
+          <div class="analytics-kpi-grid">
+            <div class="analytics-kpi-item">
+              <span id="ana-kpi-exams" class="kpi-val">0</span>
+              <span class="kpi-label">Lượt thi thử</span>
+            </div>
+            <div class="analytics-kpi-item">
+              <span id="ana-kpi-avg" class="kpi-val">—</span>
+              <span class="kpi-label">Điểm TB gần đây</span>
+            </div>
+            <div class="analytics-kpi-item">
+              <span id="ana-kpi-wrong" class="kpi-val">0</span>
+              <span class="kpi-label">Câu từng sai</span>
+            </div>
+            <div class="analytics-kpi-item">
+              <span id="ana-kpi-acc" class="kpi-val">—</span>
+              <span class="kpi-label">Tỷ lệ đúng chung</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card analytics-card">
+          <h3>📈 Thống kê theo Chương</h3>
+          <div id="ana-chapter-stats" class="stat-bars-list"></div>
+
+          <h3 class="analytics-subhead">🏷️ Điểm yếu theo Chủ đề nhỏ</h3>
+          <div id="ana-topic-stats" class="topic-stats-list"></div>
+        </div>
+
+        <div class="card analytics-card">
+          <div class="analytics-section-head">
+            <h3>⚠️ Danh sách Câu hay sai</h3>
+            <span id="ana-frequent-count" class="muted-small">0 câu</span>
+          </div>
+          <div id="ana-frequent-list" class="frequent-wrong-list"></div>
+          <div id="ana-frequent-more-wrap" class="center-actions" hidden>
+            <button id="btn-ana-frequent-more" class="btn-secondary" type="button">Xem thêm câu hay sai</button>
+          </div>
+        </div>
+
+        <div class="card analytics-card">
+          <div class="analytics-section-head">
+            <h3>🕒 Lịch sử bài thi thử</h3>
+            <div class="analytics-head-right">
+              <span id="ana-history-count" class="muted-small">0 bài</span>
+              <button id="btn-clear-history" class="btn-ghost btn-xs" type="button" hidden>🗑️ Xóa lịch sử</button>
+            </div>
+          </div>
+          <div id="ana-history-list" class="history-list"></div>
         </div>
       </section>
     </main>

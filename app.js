@@ -10,6 +10,8 @@
   const STUDY_PREFS_KEY = "triet_mln_study_prefs_v1";
   const NOTES_KEY = "triet_mln_notes_v1";
   const PINS_KEY = "triet_mln_pins_v1";
+  const HISTORY_KEY = "triet_mln_exam_history_v1";
+  const MAX_EXAM_HISTORY = 50;
   const LOCAL_UPDATED_AT_KEY = "triet_mln_updated_at_v1";
 
   const CORE_PHILOSOPHY_KEYWORDS = [
@@ -185,9 +187,12 @@
 
     // Study state
     studyChapter: "all", // 'all' | '1' | '2' | '3'
+    studyTopic: "all", // 'all' | theory_id
     studyStatusFilter: "all", // 'all' | 'todo' | 'wrong' | 'correct' | 'warn' | 'pinned'
     shuffleQuestions: false,
     shuffleOptions: false,
+    dedupEnabled: false,
+    duplicateIds: new Set(),
     studyQueue: [], // [{ qid, optionOrder, selectedKey }]
     studyIndex: 0,
     showHint: false,
@@ -198,6 +203,9 @@
     activeRequeueItem: null, // { qid, optionOrder, selectedKey } | null
     notes: {}, // { [qid]: string }
     pins: {}, // { [qid]: true }
+    examHistory: [],
+    lastFinishedExamRecord: null,
+    analyticsFrequentLimit: 20,
     noteSaveTimer: null,
 
     // Speed Read state
@@ -246,12 +254,16 @@
   // ---------------- MIGRATION & STORAGE ----------------
   function normalizeProgressEntry(raw) {
     if (!raw || typeof raw !== "object") {
-      return { status: "unseen", streak: 0, wrongCount: 0, mastered: false };
+      return { status: "unseen", streak: 0, wrongCount: 0, mastered: false, lastWrongKey: null };
     }
     let streak = Number(raw.streak) || 0;
     const wrongCount = Number(raw.wrongCount) || 0;
     let mastered = Boolean(raw.mastered);
     let status = raw.status;
+    const lastWrongKey =
+      typeof raw.lastWrongKey === "string" && ["A", "B", "C", "D"].includes(raw.lastWrongKey)
+        ? raw.lastWrongKey
+        : null;
 
     if (status !== "unseen" && status !== "correct" && status !== "wrong") {
       // Backward-compatible migration from legacy schema { streak, wrongCount, mastered }
@@ -273,7 +285,7 @@
       mastered = false;
     }
 
-    return { status, streak, wrongCount, mastered };
+    return { status, streak, wrongCount, mastered, lastWrongKey };
   }
 
   function migrateProgressMap(rawMap) {
@@ -359,6 +371,7 @@
   function loadStudyPrefs() {
     let requeueEnabled = true;
     let highlightEnabled = true;
+    let dedupEnabled = false;
     try {
       const raw = localStorage.getItem(STUDY_PREFS_KEY);
       if (raw) {
@@ -370,18 +383,25 @@
           if (typeof parsed.highlightEnabled === "boolean") {
             highlightEnabled = parsed.highlightEnabled;
           }
+          if (typeof parsed.dedupEnabled === "boolean") {
+            dedupEnabled = parsed.dedupEnabled;
+          }
         }
       }
     } catch {
       requeueEnabled = true;
       highlightEnabled = true;
+      dedupEnabled = false;
     }
     state.requeueEnabled = requeueEnabled;
     state.highlightEnabled = highlightEnabled;
+    state.dedupEnabled = dedupEnabled;
     const reqEl = $("opt-requeue");
     const hlEl = $("opt-highlight-kw");
+    const dedupEl = $("opt-dedup");
     if (reqEl) reqEl.checked = requeueEnabled;
     if (hlEl) hlEl.checked = highlightEnabled;
+    if (dedupEl) dedupEl.checked = dedupEnabled;
   }
 
   function saveStudyPrefs() {
@@ -391,6 +411,7 @@
         JSON.stringify({
           requeueEnabled: state.requeueEnabled,
           highlightEnabled: state.highlightEnabled,
+          dedupEnabled: state.dedupEnabled,
         })
       );
     } catch {
@@ -510,6 +531,63 @@
     renderGplxPanels();
   }
 
+  function sanitizeExamHistory(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const entry of rawList) {
+      if (!entry || typeof entry !== "object") continue;
+      const total = Number(entry.total) || 0;
+      const correct = Number(entry.correct) || 0;
+      if (total <= 0) continue;
+      const wrongItems = Array.isArray(entry.wrongItems)
+        ? entry.wrongItems
+            .filter((w) => w && typeof w.qid === "string" && w.qid)
+            .map((w) => ({
+              qid: w.qid,
+              selectedKey:
+                typeof w.selectedKey === "string" && ["A", "B", "C", "D"].includes(w.selectedKey)
+                  ? w.selectedKey
+                  : null,
+              correctKey:
+                typeof w.correctKey === "string" && ["A", "B", "C", "D"].includes(w.correctKey)
+                  ? w.correctKey
+                  : null,
+            }))
+        : [];
+      out.push({
+        id: typeof entry.id === "string" && entry.id ? entry.id : `exam_${out.length}_${Number(entry.timestamp) || 0}`,
+        timestamp: Number(entry.timestamp) || Date.now(),
+        modeLabel: typeof entry.modeLabel === "string" && entry.modeLabel ? entry.modeLabel : "Thi thử 50 câu",
+        gradingMode: entry.gradingMode === "instant" ? "instant" : "defer",
+        chapters: Array.isArray(entry.chapters) ? entry.chapters.map(Number).filter(Boolean) : [1, 2, 3],
+        total,
+        correct,
+        score10: typeof entry.score10 === "string" ? entry.score10 : ((correct / total) * 10).toFixed(2),
+        durationSec: Math.max(0, Number(entry.durationSec) || 0),
+        wrongItems,
+      });
+      if (out.length >= MAX_EXAM_HISTORY) break;
+    }
+    return out;
+  }
+
+  function loadExamHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      state.examHistory = raw ? sanitizeExamHistory(JSON.parse(raw)) : [];
+    } catch {
+      state.examHistory = [];
+    }
+  }
+
+  function saveExamHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(state.examHistory.slice(0, MAX_EXAM_HISTORY)));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
   function flushPersonalNoteSave() {
     if (state.noteSaveTimer !== null) {
       clearTimeout(state.noteSaveTimer);
@@ -544,7 +622,7 @@
 
   function getProg(qid) {
     if (!state.progress[qid]) {
-      state.progress[qid] = { status: "unseen", streak: 0, wrongCount: 0, mastered: false };
+      state.progress[qid] = { status: "unseen", streak: 0, wrongCount: 0, mastered: false, lastWrongKey: null };
     }
     return state.progress[qid];
   }
@@ -558,8 +636,8 @@
   }
 
   function recordLastPosition(qid) {
-    // Never overwrite default position when Shuffled or filtered by status
-    if (state.shuffleQuestions || state.studyStatusFilter !== "all" || !qid) return;
+    // Never overwrite default position when Shuffled or filtered by status/topic
+    if (state.shuffleQuestions || state.studyStatusFilter !== "all" || state.studyTopic !== "all" || !qid) return;
     const key = getScopeKey(state.studyChapter);
     if (state.lastPosition[key] !== qid) {
       state.lastPosition[key] = qid;
@@ -683,17 +761,91 @@
     });
 
     if (tabName === "speed") renderSpeedList();
+    if (tabName === "analytics") renderAnalyticsTab();
     if (tabName === "study") {
       renderStudyCard();
       renderGplxPanels();
     }
   }
 
+  // ---------------- DEDUPLICATION & TOPIC FILTER ----------------
+  function normalizeQuestionSignature(q) {
+    const norm = (s) =>
+      String(s || "")
+        .normalize("NFC")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+    const optSig = Object.values(q.options || {})
+      .map(norm)
+      .sort()
+      .join("|");
+    return `${norm(q.question)}||${optSig}`;
+  }
+
+  function computeDuplicateIds() {
+    const seen = new Set();
+    const dups = new Set();
+    for (const q of state.questions) {
+      const sig = normalizeQuestionSignature(q);
+      if (seen.has(sig)) {
+        dups.add(q.id);
+      } else {
+        seen.add(sig);
+      }
+    }
+    state.duplicateIds = dups;
+    const dedupLabel = $("opt-dedup-label");
+    if (dedupLabel) {
+      dedupLabel.textContent = `Ẩn câu trùng lặp (${dups.size})`;
+    }
+  }
+
+  function renderStudyTopicOptions() {
+    const selectEl = $("study-topic-select");
+    if (!selectEl) return;
+
+    const chFilter = state.studyChapter;
+    const basePool = state.questions.filter((q) => {
+      if (chFilter !== "all" && String(q.chapter) !== String(chFilter)) return false;
+      if (state.dedupEnabled && state.duplicateIds.has(q.id)) return false;
+      return true;
+    });
+
+    const countByTopic = new Map();
+    for (const q of basePool) {
+      if (q.theory_id) {
+        countByTopic.set(q.theory_id, (countByTopic.get(q.theory_id) || 0) + 1);
+      }
+    }
+
+    const cards = Array.from(state.theoryById.values()).filter(
+      (c) => chFilter === "all" || String(c.chapter) === String(chFilter)
+    );
+
+    const opts = [`<option value="all">Tất cả chủ đề (${basePool.length})</option>`];
+    for (const card of cards) {
+      const cnt = countByTopic.get(card.id) || 0;
+      if (cnt > 0) {
+        const prefix = chFilter === "all" ? `C${card.chapter} • ` : "";
+        opts.push(`<option value="${escapeHtml(card.id)}">${prefix}${escapeHtml(card.title)} (${cnt})</option>`);
+      }
+    }
+    selectEl.innerHTML = opts.join("");
+    if (!countByTopic.has(state.studyTopic)) {
+      state.studyTopic = "all";
+    }
+    selectEl.value = state.studyTopic;
+  }
+
   // ---------------- TAB 1: STUDY MODE & GPLX MAP ----------------
   function getScopeQuestions() {
-    return state.questions.filter(
-      (q) => state.studyChapter === "all" || String(q.chapter) === String(state.studyChapter)
-    );
+    return state.questions.filter((q) => {
+      if (state.studyChapter !== "all" && String(q.chapter) !== String(state.studyChapter)) return false;
+      if (state.studyTopic !== "all" && q.theory_id !== state.studyTopic) return false;
+      if (state.dedupEnabled && state.duplicateIds.has(q.id)) return false;
+      return true;
+    });
   }
 
   const CURRICULUM_MISMATCH_RE =
@@ -866,6 +1018,63 @@
     state.showExplain = false;
     renderStudyCard();
     renderGplxPanels();
+  }
+
+  function sanitizeExamHistory(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const entry of rawList) {
+      if (!entry || typeof entry !== "object") continue;
+      const total = Number(entry.total) || 0;
+      const correct = Number(entry.correct) || 0;
+      if (total <= 0) continue;
+      const wrongItems = Array.isArray(entry.wrongItems)
+        ? entry.wrongItems
+            .filter((w) => w && typeof w.qid === "string" && w.qid)
+            .map((w) => ({
+              qid: w.qid,
+              selectedKey:
+                typeof w.selectedKey === "string" && ["A", "B", "C", "D"].includes(w.selectedKey)
+                  ? w.selectedKey
+                  : null,
+              correctKey:
+                typeof w.correctKey === "string" && ["A", "B", "C", "D"].includes(w.correctKey)
+                  ? w.correctKey
+                  : null,
+            }))
+        : [];
+      out.push({
+        id: typeof entry.id === "string" && entry.id ? entry.id : `exam_${out.length}_${Number(entry.timestamp) || 0}`,
+        timestamp: Number(entry.timestamp) || Date.now(),
+        modeLabel: typeof entry.modeLabel === "string" && entry.modeLabel ? entry.modeLabel : "Thi thử 50 câu",
+        gradingMode: entry.gradingMode === "instant" ? "instant" : "defer",
+        chapters: Array.isArray(entry.chapters) ? entry.chapters.map(Number).filter(Boolean) : [1, 2, 3],
+        total,
+        correct,
+        score10: typeof entry.score10 === "string" ? entry.score10 : ((correct / total) * 10).toFixed(2),
+        durationSec: Math.max(0, Number(entry.durationSec) || 0),
+        wrongItems,
+      });
+      if (out.length >= MAX_EXAM_HISTORY) break;
+    }
+    return out;
+  }
+
+  function loadExamHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      state.examHistory = raw ? sanitizeExamHistory(JSON.parse(raw)) : [];
+    } catch {
+      state.examHistory = [];
+    }
+  }
+
+  function saveExamHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(state.examHistory.slice(0, MAX_EXAM_HISTORY)));
+    } catch {
+      // Ignore quota errors
+    }
   }
 
   function renderGplxPanels() {
@@ -1174,6 +1383,17 @@
       ? `${state.studyIndex + 1} / ${state.studyQueue.length}`
       : "Ôn lại";
     $("study-qid").textContent = `Chương ${q.chapter} • Câu ${q.number}`;
+    const topicCard = state.theoryById.get(q.theory_id);
+    const topicBadge = $("study-topic-badge");
+    if (topicBadge) {
+      if (topicCard) {
+        topicBadge.textContent = topicCard.title;
+        topicBadge.title = topicCard.title;
+        topicBadge.hidden = false;
+      } else {
+        topicBadge.hidden = true;
+      }
+    }
     const isWarn = hasCurriculumWarn(q.id);
     $("study-question-card").classList.toggle("is-curriculum-warn", isWarn);
     $("study-warn-badge").hidden = !isWarn;
@@ -1295,6 +1515,7 @@
     } else {
       prog.status = "wrong";
       prog.wrongCount = (prog.wrongCount || 0) + 1;
+      prog.lastWrongKey = origKey;
       prog.streak = 0;
       prog.mastered = false;
       scheduleRequeue(q.id);
@@ -1322,6 +1543,63 @@
     recordLastPosition(item.qid);
     renderStudyCard();
     renderGplxPanels();
+  }
+
+  function sanitizeExamHistory(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const entry of rawList) {
+      if (!entry || typeof entry !== "object") continue;
+      const total = Number(entry.total) || 0;
+      const correct = Number(entry.correct) || 0;
+      if (total <= 0) continue;
+      const wrongItems = Array.isArray(entry.wrongItems)
+        ? entry.wrongItems
+            .filter((w) => w && typeof w.qid === "string" && w.qid)
+            .map((w) => ({
+              qid: w.qid,
+              selectedKey:
+                typeof w.selectedKey === "string" && ["A", "B", "C", "D"].includes(w.selectedKey)
+                  ? w.selectedKey
+                  : null,
+              correctKey:
+                typeof w.correctKey === "string" && ["A", "B", "C", "D"].includes(w.correctKey)
+                  ? w.correctKey
+                  : null,
+            }))
+        : [];
+      out.push({
+        id: typeof entry.id === "string" && entry.id ? entry.id : `exam_${out.length}_${Number(entry.timestamp) || 0}`,
+        timestamp: Number(entry.timestamp) || Date.now(),
+        modeLabel: typeof entry.modeLabel === "string" && entry.modeLabel ? entry.modeLabel : "Thi thử 50 câu",
+        gradingMode: entry.gradingMode === "instant" ? "instant" : "defer",
+        chapters: Array.isArray(entry.chapters) ? entry.chapters.map(Number).filter(Boolean) : [1, 2, 3],
+        total,
+        correct,
+        score10: typeof entry.score10 === "string" ? entry.score10 : ((correct / total) * 10).toFixed(2),
+        durationSec: Math.max(0, Number(entry.durationSec) || 0),
+        wrongItems,
+      });
+      if (out.length >= MAX_EXAM_HISTORY) break;
+    }
+    return out;
+  }
+
+  function loadExamHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      state.examHistory = raw ? sanitizeExamHistory(JSON.parse(raw)) : [];
+    } catch {
+      state.examHistory = [];
+    }
+  }
+
+  function saveExamHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(state.examHistory.slice(0, MAX_EXAM_HISTORY)));
+    } catch {
+      // Ignore quota errors
+    }
   }
 
   function studyNext() {
@@ -1557,7 +1835,7 @@
     }
     stopExamTimer();
     const pickChapter = (ch, count) => {
-      const pool = state.questions.filter((q) => q.chapter === ch);
+      const pool = state.questions.filter((q) => q.chapter === ch && !state.duplicateIds.has(q.id));
       return shuffleArray(pool).slice(0, count);
     };
 
@@ -1836,6 +2114,7 @@
     state.examStatus = "finished";
 
     let correctCount = 0;
+    const wrongItems = [];
     for (const item of state.examItems) {
       const q = state.questionsById.get(item.qid);
       const prog = getProg(q.id);
@@ -1847,17 +2126,44 @@
       } else {
         prog.status = "wrong";
         prog.wrongCount = (prog.wrongCount || 0) + 1;
+        if (item.selectedKey) {
+          prog.lastWrongKey = item.selectedKey;
+        }
         prog.streak = 0;
         prog.mastered = false;
+        wrongItems.push({
+          qid: q.id,
+          selectedKey: item.selectedKey || null,
+          correctKey: q.answer,
+        });
       }
     }
-    saveProgress();
 
     const total = state.examItems.length;
     const score10 = ((correctCount / total) * 10).toFixed(2);
     const usedSec = 40 * 60 - Math.max(0, state.examSecondsLeft);
     const usedMin = Math.floor(usedSec / 60);
     const usedRem = usedSec % 60;
+
+    const examRecord = {
+      id: `exam_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: Date.now(),
+      modeLabel: state.examActiveLabel,
+      gradingMode: state.examGradingMode,
+      chapters: [...state.examChapters],
+      total,
+      correct: correctCount,
+      score10,
+      durationSec: usedSec,
+      wrongItems,
+    };
+    state.examHistory.unshift(examRecord);
+    if (state.examHistory.length > MAX_EXAM_HISTORY) {
+      state.examHistory = state.examHistory.slice(0, MAX_EXAM_HISTORY);
+    }
+    state.lastFinishedExamRecord = examRecord;
+    saveExamHistory();
+    saveProgress();
 
     $("exam-score-num").textContent = `${correctCount}/${total}`;
     $("exam-score-10").textContent = `${score10} / 10 điểm`;
@@ -1944,6 +2250,503 @@
       .join("");
   }
 
+  // ---------------- TAB 4: ANALYTICS, WEAKNESSES & AI REPORT ----------------
+  function formatDateTimeVN(ts) {
+    try {
+      return new Date(ts).toLocaleString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return String(ts);
+    }
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}p ${String(r).padStart(2, "0")}s`;
+  }
+
+  function formatOptionChoice(q, key) {
+    if (!q) return "(Không tìm thấy câu hỏi)";
+    if (!key) return "Bỏ trống / Chưa chọn";
+    const text = q.options?.[key];
+    return text ? `${key}. ${text}` : key;
+  }
+
+  function computeAnalyticsSnapshot() {
+    const chapters = [1, 2, 3].map((ch) => ({
+      chapter: ch,
+      total: 0,
+      done: 0,
+      correct: 0,
+      wrongNow: 0,
+      wrongOccurrences: 0,
+      errPct: 0,
+    }));
+    const chMap = new Map(chapters.map((c) => [c.chapter, c]));
+
+    const topicMap = new Map();
+    for (const card of state.theoryById.values()) {
+      topicMap.set(card.id, {
+        id: card.id,
+        chapter: card.chapter,
+        title: card.title,
+        total: 0,
+        done: 0,
+        correct: 0,
+        wrongNow: 0,
+        wrongOccurrences: 0,
+        errPct: 0,
+      });
+    }
+
+    const frequentWrong = [];
+    let totalCorrect = 0;
+    let totalWrongNow = 0;
+
+    for (const q of state.questions) {
+      const prog = state.progress[q.id];
+      const st = prog?.status || "unseen";
+      const wc = prog?.wrongCount || 0;
+
+      const chStat = chMap.get(q.chapter);
+      if (chStat) {
+        chStat.total++;
+        if (st === "correct") {
+          chStat.done++;
+          chStat.correct++;
+          totalCorrect++;
+        } else if (st === "wrong") {
+          chStat.done++;
+          chStat.wrongNow++;
+          totalWrongNow++;
+        }
+        chStat.wrongOccurrences += wc;
+      }
+
+      if (q.theory_id && topicMap.has(q.theory_id)) {
+        const tStat = topicMap.get(q.theory_id);
+        tStat.total++;
+        if (st === "correct") {
+          tStat.done++;
+          tStat.correct++;
+        } else if (st === "wrong") {
+          tStat.done++;
+          tStat.wrongNow++;
+        }
+        tStat.wrongOccurrences += wc;
+      }
+
+      if (wc > 0) {
+        frequentWrong.push({ q, prog });
+      }
+    }
+
+    for (const c of chapters) {
+      c.errPct = c.done > 0 ? Math.round((c.wrongNow / c.done) * 100) : 0;
+    }
+
+    const topics = Array.from(topicMap.values()).map((t) => ({
+      ...t,
+      errPct: t.done > 0 ? Math.round((t.wrongNow / t.done) * 100) : 0,
+    }));
+
+    // Sort attempted topics with errors first, then unattempted
+    topics.sort((a, b) => {
+      const aHasErr = a.wrongNow > 0 || a.wrongOccurrences > 0 ? 1 : 0;
+      const bHasErr = b.wrongNow > 0 || b.wrongOccurrences > 0 ? 1 : 0;
+      if (aHasErr !== bHasErr) return bHasErr - aHasErr;
+      if (b.errPct !== a.errPct) return b.errPct - a.errPct;
+      if (b.wrongOccurrences !== a.wrongOccurrences) return b.wrongOccurrences - a.wrongOccurrences;
+      if (b.done !== a.done) return b.done - a.done;
+      return a.chapter - b.chapter || a.title.localeCompare(b.title);
+    });
+
+    frequentWrong.sort((a, b) => {
+      if ((b.prog.wrongCount || 0) !== (a.prog.wrongCount || 0)) {
+        return (b.prog.wrongCount || 0) - (a.prog.wrongCount || 0);
+      }
+      const aNow = a.prog.status === "wrong" ? 1 : 0;
+      const bNow = b.prog.status === "wrong" ? 1 : 0;
+      if (aNow !== bNow) return bNow - aNow;
+      return a.q.chapter - b.q.chapter || a.q.number - b.q.number;
+    });
+
+    const recentExams = state.examHistory.slice(0, 5);
+    const avgScore10 = recentExams.length
+      ? (recentExams.reduce((sum, e) => sum + (Number(e.score10) || 0), 0) / recentExams.length).toFixed(2)
+      : null;
+    const totalDone = totalCorrect + totalWrongNow;
+    const accPct = totalDone > 0 ? Math.round((totalCorrect / totalDone) * 100) : null;
+
+    return {
+      chapters,
+      topics,
+      frequentWrong,
+      totalDone,
+      totalCorrect,
+      totalWrongNow,
+      avgScore10,
+      accPct,
+    };
+  }
+
+  function renderAnalyticsTab() {
+    const snap = computeAnalyticsSnapshot();
+
+    $("ana-kpi-exams").textContent = String(state.examHistory.length);
+    $("ana-kpi-avg").textContent = snap.avgScore10 !== null ? `${snap.avgScore10}/10` : "—";
+    $("ana-kpi-wrong").textContent = String(snap.frequentWrong.length);
+    $("ana-kpi-acc").textContent = snap.accPct !== null ? `${snap.accPct}%` : "—";
+
+    // Chapter breakdown
+    $("ana-chapter-stats").innerHTML = snap.chapters
+      .map((c) => {
+        const correctPct = c.done > 0 ? Math.round((c.correct / c.done) * 100) : 0;
+        const tone = c.done === 0 ? "" : c.errPct >= 30 ? "is-weak" : c.errPct >= 15 ? "is-mid" : "is-good";
+        const barWidth = c.done > 0 ? c.errPct : 0;
+        return `
+          <div class="stat-bar-row">
+            <div class="stat-bar-head">
+              <strong>Chương ${c.chapter}</strong>
+              <span class="stat-bar-meta">
+                Đã làm ${c.done}/${c.total} • Đúng ${c.correct} (${correctPct}%) • Đang sai ${c.wrongNow} (${c.errPct}%) • Tổng lượt sai: ${c.wrongOccurrences}
+              </span>
+            </div>
+            <div class="stat-bar-track" title="Tỷ lệ đang sai: ${c.errPct}%">
+              <div class="stat-bar-fill ${tone}" style="width: ${barWidth}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Topic breakdown
+    $("ana-topic-stats").innerHTML = snap.topics
+      .map((t) => {
+        const tone = t.done === 0 ? "" : t.errPct >= 30 ? "is-weak" : t.errPct >= 15 ? "is-mid" : "is-good";
+        const badgeClass =
+          t.wrongNow > 0 || t.wrongOccurrences > 0
+            ? t.errPct >= 30
+              ? "badge-danger"
+              : "badge-warn-special"
+            : "badge-neutral";
+        return `
+          <div class="topic-stat-row">
+            <div class="topic-stat-main">
+              <div class="topic-stat-title">
+                <span class="badge badge-chapter">C${t.chapter}</span>
+                <span>${escapeHtml(t.title)}</span>
+                <span class="badge ${badgeClass}">Sai ${t.errPct}% (${t.wrongOccurrences} lượt)</span>
+              </div>
+              <div class="topic-stat-sub">
+                Đã làm ${t.done}/${t.total} • Đúng ${t.correct} • Đang sai ${t.wrongNow}
+              </div>
+              <div class="stat-bar-track">
+                <div class="stat-bar-fill ${tone}" style="width: ${t.done > 0 ? t.errPct : 0}%"></div>
+              </div>
+            </div>
+            <button type="button" class="btn-secondary btn-topic-study" data-topic-id="${escapeHtml(t.id)}" data-chapter="${t.chapter}">
+              Ôn chủ đề
+            </button>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Frequent wrong list
+    $("ana-frequent-count").textContent = `${snap.frequentWrong.length} câu`;
+    const frequentSlice = snap.frequentWrong.slice(0, state.analyticsFrequentLimit);
+    const freqListEl = $("ana-frequent-list");
+    if (!frequentSlice.length) {
+      freqListEl.innerHTML = `<div class="muted-text">Chưa có câu nào bị làm sai. Hãy làm bài ôn tập hoặc thi thử để hệ thống thống kê!</div>`;
+    } else {
+      freqListEl.innerHTML = frequentSlice
+        .map(({ q, prog }) => {
+          const card = state.theoryById.get(q.theory_id);
+          const wrongChoiceText = prog.lastWrongKey
+            ? formatOptionChoice(q, prog.lastWrongKey)
+            : "Chưa ghi nhận lựa chọn (từ lịch sử cũ)";
+          const correctChoiceText = formatOptionChoice(q, q.answer);
+          const stBadge =
+            prog.status === "wrong"
+              ? `<span class="badge badge-danger">Đang sai</span>`
+              : `<span class="badge badge-success">Đã sửa đúng</span>`;
+          return `
+            <article class="frequent-item">
+              <div class="frequent-head">
+                <div class="q-badges">
+                  <span class="badge badge-danger">Sai ${prog.wrongCount} lần</span>
+                  <span class="badge badge-chapter">Chương ${q.chapter} • Câu ${q.number}</span>
+                  ${card ? `<span class="badge badge-topic">${escapeHtml(card.title)}</span>` : ""}
+                  ${stBadge}
+                </div>
+              </div>
+              <p class="frequent-q">${escapeHtml(q.question)}</p>
+              <div class="mistake-compare">
+                <div class="mistake-row is-wrong"><strong>✗ Bạn chọn sai gần nhất:</strong> ${escapeHtml(wrongChoiceText)}</div>
+                <div class="mistake-row is-correct"><strong>✓ Đáp án đúng:</strong> ${escapeHtml(correctChoiceText)}</div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+    const moreWrap = $("ana-frequent-more-wrap");
+    if (moreWrap) {
+      moreWrap.hidden = snap.frequentWrong.length <= state.analyticsFrequentLimit;
+    }
+
+    // Exam history list
+    $("ana-history-count").textContent = `${state.examHistory.length} bài`;
+    const clearBtn = $("btn-clear-history");
+    if (clearBtn) clearBtn.hidden = state.examHistory.length === 0;
+
+    const histEl = $("ana-history-list");
+    if (!state.examHistory.length) {
+      histEl.innerHTML = `<div class="muted-text">Chưa có bài thi thử nào được lưu. Khi bạn nộp bài ở tab "⏱️ Thi thử 50 câu", kết quả sẽ tự động lưu tại đây.</div>`;
+    } else {
+      histEl.innerHTML = state.examHistory
+        .map((rec) => {
+          const scoreNum = Number(rec.score10) || 0;
+          const scoreBadgeCls = scoreNum >= 8 ? "badge-success" : scoreNum >= 5 ? "badge-warn-special" : "badge-danger";
+          const wrongCount = rec.wrongItems.length;
+          const wrongDetailHtml = wrongCount
+            ? rec.wrongItems
+                .map((w, i) => {
+                  const q = state.questionsById.get(w.qid);
+                  if (!q) return "";
+                  return `
+                    <div class="history-wrong-card">
+                      <div class="history-wrong-q">${i + 1}. [C${q.chapter} • Câu ${q.number}] ${escapeHtml(q.question)}</div>
+                      <div class="mistake-compare">
+                        <div class="mistake-row is-wrong"><strong>✗ Bạn chọn:</strong> ${escapeHtml(formatOptionChoice(q, w.selectedKey))}</div>
+                        <div class="mistake-row is-correct"><strong>✓ Đáp án đúng:</strong> ${escapeHtml(formatOptionChoice(q, w.correctKey || q.answer))}</div>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")
+            : `<div class="muted-small">🏆 Không có câu sai nào trong bài thi này!</div>`;
+
+          return `
+            <article class="history-item">
+              <div class="history-head">
+                <div class="history-meta">
+                  <span class="badge ${scoreBadgeCls} history-score">${rec.correct}/${rec.total} (${rec.score10}đ)</span>
+                  <span class="badge badge-chapter">${escapeHtml(rec.modeLabel)}</span>
+                  <span class="muted-small">🕒 ${escapeHtml(formatDateTimeVN(rec.timestamp))}</span>
+                  <span class="muted-small">⏱️ ${escapeHtml(formatDuration(rec.durationSec))}</span>
+                </div>
+                <div class="history-actions">
+                  ${
+                    wrongCount > 0
+                      ? `<button type="button" class="btn-secondary btn-xs" data-action="toggle-detail" data-count="${wrongCount}">👁️ Xem câu sai (${wrongCount})</button>`
+                      : ""
+                  }
+                  <button type="button" class="btn-ghost btn-xs" data-action="copy-exam" data-id="${escapeHtml(rec.id)}">📋 Copy báo cáo</button>
+                  <button type="button" class="btn-ghost btn-xs" data-action="delete-exam" data-id="${escapeHtml(rec.id)}" title="Xóa lượt thi này">🗑️</button>
+                </div>
+              </div>
+              <div class="history-wrong-detail" hidden>
+                ${wrongDetailHtml}
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  function startRetryWrongFromAnalytics() {
+    const currentlyWrong = state.questions.filter((q) => getStatus(q.id) === "wrong");
+    const everWrong = state.questions
+      .filter((q) => (state.progress[q.id]?.wrongCount || 0) > 0)
+      .sort((a, b) => (state.progress[b.id]?.wrongCount || 0) - (state.progress[a.id]?.wrongCount || 0));
+
+    if (!currentlyWrong.length && !everWrong.length) {
+      alert("Tuyệt vời! Bạn chưa có câu nào làm sai để ôn lại.");
+      return;
+    }
+
+    state.studyChapter = "all";
+    state.studyTopic = "all";
+    $("study-chapter-pills")
+      .querySelectorAll(".pill-btn")
+      .forEach((b) => b.classList.toggle("active", b.dataset.chapter === "all"));
+    renderStudyTopicOptions();
+
+    if (currentlyWrong.length > 0) {
+      state.studyStatusFilter = "wrong";
+      $("study-status-pills")
+        .querySelectorAll(".pill-btn")
+        .forEach((b) => b.classList.toggle("active", b.dataset.status === "wrong"));
+      buildStudyQueue();
+      switchTab("study");
+      return;
+    }
+
+    // All previously wrong questions were later fixed; load historical wrong questions sorted by wrongCount desc
+    flushPersonalNoteSave();
+    resetRequeue();
+    state.studyStatusFilter = "all";
+    $("study-status-pills")
+      .querySelectorAll(".pill-btn")
+      .forEach((b) => b.classList.toggle("active", b.dataset.status === "all"));
+    state.studyQueue = everWrong.map((q) => ({
+      qid: q.id,
+      optionOrder: buildOptionOrder(q, state.shuffleOptions),
+      selectedKey: null,
+    }));
+    state.studyIndex = 0;
+    state.showHint = false;
+    state.showExplain = false;
+    switchTab("study");
+  }
+
+  function buildMistakeMarkdownReport(examRecord = null) {
+    const lines = [];
+    if (examRecord) {
+      lines.push(`# 📋 Báo cáo lỗi sai bài thi thử — Triết học Mác - Lênin`);
+      lines.push(`- **Thời gian:** ${formatDateTimeVN(examRecord.timestamp)}`);
+      lines.push(`- **Chế độ:** ${examRecord.modeLabel}`);
+      lines.push(
+        `- **Điểm số:** ${examRecord.correct}/${examRecord.total} (${examRecord.score10}/10 điểm) • Thời lượng: ${formatDuration(examRecord.durationSec)}`
+      );
+
+      // Chapter error breakdown inside this exam
+      const chWrong = { 1: 0, 2: 0, 3: 0 };
+      for (const w of examRecord.wrongItems) {
+        const q = state.questionsById.get(w.qid);
+        if (q && chWrong[q.chapter] !== undefined) chWrong[q.chapter]++;
+      }
+      lines.push(
+        `- **Số câu sai theo chương trong đề:** Chương 1: ${chWrong[1]} | Chương 2: ${chWrong[2]} | Chương 3: ${chWrong[3]}`
+      );
+      lines.push("");
+      lines.push(`## ❌ Chi tiết ${examRecord.wrongItems.length} câu làm sai`);
+      if (!examRecord.wrongItems.length) {
+        lines.push(`Không có câu sai nào trong bài thi này.`);
+      } else {
+        examRecord.wrongItems.forEach((w, idx) => {
+          const q = state.questionsById.get(w.qid);
+          if (!q) return;
+          const card = state.theoryById.get(q.theory_id);
+          const topic = card ? ` | Chủ đề: ${card.title}` : "";
+          lines.push(
+            `${idx + 1}. **[Chương ${q.chapter} • Câu ${q.number}${topic}]** ${q.question} | **Đáp án tôi chọn:** ${formatOptionChoice(q, w.selectedKey)} | **Đáp án đúng:** ${formatOptionChoice(q, w.correctKey || q.answer)}`
+          );
+        });
+      }
+    } else {
+      const snap = computeAnalyticsSnapshot();
+      const recent5 = state.examHistory.slice(0, 5);
+      lines.push(`# 📊 Báo cáo tổng hợp điểm yếu & lỗi sai — Triết học Mác - Lênin`);
+      lines.push(`- **Tổng số lượt thi thử:** ${state.examHistory.length}`);
+      if (recent5.length) {
+        const recentStr = recent5.map((r) => `${r.correct}/${r.total} (${r.score10}đ)`).join(", ");
+        lines.push(`- **Điểm trung bình 5 đề gần nhất:** ${snap.avgScore10}/10 (${recentStr})`);
+      } else {
+        lines.push(`- **Điểm trung bình gần đây:** Chưa có dữ liệu thi thử`);
+      }
+      lines.push(
+        `- **Tổng tiến độ ngân hàng:** Đã làm ${snap.totalDone}/${state.questions.length} câu • Đúng ${snap.totalCorrect} (${snap.accPct ?? 0}%) • Từng sai ${snap.frequentWrong.length} câu`
+      );
+      lines.push("");
+      lines.push(`## 📈 Tỷ lệ sai theo từng Chương`);
+      lines.push(`| Chương | Đã làm | Đúng | Đang sai | Tỷ lệ sai | Tổng lượt sai |`);
+      lines.push(`| --- | --- | --- | --- | --- | --- |`);
+      for (const c of snap.chapters) {
+        lines.push(
+          `| Chương ${c.chapter} | ${c.done}/${c.total} | ${c.correct} | ${c.wrongNow} | ${c.errPct}% | ${c.wrongOccurrences} |`
+        );
+      }
+
+      const weakTopics = snap.topics.filter((t) => t.wrongOccurrences > 0 || t.wrongNow > 0).slice(0, 8);
+      if (weakTopics.length) {
+        lines.push("");
+        lines.push(`## 🏷️ Top chủ đề dễ sai nhất`);
+        weakTopics.forEach((t, idx) => {
+          lines.push(
+            `${idx + 1}. **C${t.chapter} — ${t.title}:** sai ${t.errPct}% (${t.wrongNow}/${t.done} câu đang sai, ${t.wrongOccurrences} lượt sai)`
+          );
+        });
+      }
+
+      lines.push("");
+      lines.push(`## ⚠️ Top câu hay sai nhiều nhất`);
+      const topWrong = snap.frequentWrong.slice(0, 20);
+      if (!topWrong.length) {
+        lines.push(`Chưa ghi nhận câu nào làm sai.`);
+      } else {
+        topWrong.forEach(({ q, prog }, idx) => {
+          const card = state.theoryById.get(q.theory_id);
+          const topic = card ? ` | ${card.title}` : "";
+          const chosen = prog.lastWrongKey
+            ? formatOptionChoice(q, prog.lastWrongKey)
+            : "Chưa lưu lựa chọn sai";
+          lines.push(
+            `${idx + 1}. **[Chương ${q.chapter} • Câu ${q.number} • Sai ${prog.wrongCount} lần${topic}]** ${q.question} | **Đáp án tôi chọn:** ${chosen} | **Đáp án đúng:** ${formatOptionChoice(q, q.answer)}`
+          );
+        });
+      }
+    }
+
+    lines.push("");
+    lines.push(`---`);
+    lines.push(
+      `**Nhờ AI gia sư phân tích giúp tôi:** Dựa vào danh sách lỗi sai trên, hãy chỉ ra (1) tôi đang hổng mảng kiến thức nào nhất, (2) tôi hay dính bẫy từ khóa/cách diễn đạt nào, và (3) mẹo ghi nhớ ngắn gọn để không lặp lại các lỗi này.`
+    );
+    return lines.join("\n");
+  }
+
+  async function copyTextToClipboard(text, btnEl) {
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (btnEl) {
+      if (!btnEl.dataset.origLabel) {
+        btnEl.dataset.origLabel = btnEl.textContent;
+      }
+      btnEl.textContent = copied ? "✓ Đã copy báo cáo!" : "⚠ Không copy được";
+      if (btnEl._copyTimer) clearTimeout(btnEl._copyTimer);
+      btnEl._copyTimer = setTimeout(() => {
+        btnEl.textContent = btnEl.dataset.origLabel;
+      }, 2000);
+    }
+    if (!copied) {
+      alert("Trình duyệt chặn copy tự động. Hãy cấp quyền Clipboard hoặc dùng HTTPS/localhost.");
+    }
+  }
+
   // ---------------- EXPORT / IMPORT / RESET & CLOUD SYNC ----------------
   function countAnsweredProgress(progressMap = state.progress) {
     if (!progressMap || typeof progressMap !== "object") return 0;
@@ -1964,9 +2767,11 @@
       lastPosition: state.lastPosition,
       notes: state.notes,
       pins: state.pins,
+      examHistory: state.examHistory,
       settings: {
         requeueEnabled: state.requeueEnabled,
         highlightEnabled: state.highlightEnabled,
+        dedupEnabled: state.dedupEnabled,
       },
     };
   }
@@ -1997,6 +2802,10 @@
         state.pins = sanitizePinsMap(parsed.pins);
         savePins();
       }
+      if (parsed && Array.isArray(parsed.examHistory)) {
+        state.examHistory = sanitizeExamHistory(parsed.examHistory);
+        saveExamHistory();
+      }
       if (parsed && parsed.settings && typeof parsed.settings === "object") {
         if (typeof parsed.settings.requeueEnabled === "boolean") {
           state.requeueEnabled = parsed.settings.requeueEnabled;
@@ -2008,11 +2817,18 @@
           const hlEl = $("opt-highlight-kw");
           if (hlEl) hlEl.checked = state.highlightEnabled;
         }
+        if (typeof parsed.settings.dedupEnabled === "boolean") {
+          state.dedupEnabled = parsed.settings.dedupEnabled;
+          const dedupEl = $("opt-dedup");
+          if (dedupEl) dedupEl.checked = state.dedupEnabled;
+        }
         saveStudyPrefs();
       }
       saveProgress();
+      renderStudyTopicOptions();
       buildStudyQueue();
       if (state.activeTab === "speed") renderSpeedList();
+      if (state.activeTab === "analytics") renderAnalyticsTab();
     } finally {
       state.suppressAutoSync = false;
     }
@@ -3284,9 +4100,17 @@
       const btn = e.target.closest(".pill-btn");
       if (!btn) return;
       state.studyChapter = btn.dataset.chapter;
+      state.studyTopic = "all";
       $("study-chapter-pills")
         .querySelectorAll(".pill-btn")
         .forEach((b) => b.classList.toggle("active", b === btn));
+      renderStudyTopicOptions();
+      buildStudyQueue();
+    });
+
+    $("study-topic-select")?.addEventListener("change", (e) => {
+      state.studyTopic = e.target.value || "all";
+      e.target.blur();
       buildStudyQueue();
     });
 
@@ -3339,6 +4163,13 @@
       e.target.blur();
       saveStudyPrefs();
       renderStudyCard();
+    });
+    $("opt-dedup")?.addEventListener("change", (e) => {
+      state.dedupEnabled = e.target.checked;
+      e.target.blur();
+      saveStudyPrefs();
+      renderStudyTopicOptions();
+      buildStudyQueue();
     });
 
     $("btn-study-reset-filter").addEventListener("click", () => {
@@ -3517,12 +4348,89 @@
         renderExamCard();
       }
     });
-    $("exam-review-filter").addEventListener("click", (e) => {
+      $("exam-review-filter").addEventListener("click", (e) => {
       const btn = e.target.closest(".pill-btn");
       if (!btn) return;
       state.examReviewFilter = btn.dataset.filter;
       syncExamReviewFilterPills();
       renderExamReviewList();
+    });
+    $("btn-copy-exam-report")?.addEventListener("click", (e) => {
+      const md = buildMistakeMarkdownReport(state.lastFinishedExamRecord || null);
+      copyTextToClipboard(md, e.currentTarget);
+    });
+
+    // Tab 4: Analytics & History controls
+    $("btn-copy-ai-report")?.addEventListener("click", (e) => {
+      const md = buildMistakeMarkdownReport(null);
+      copyTextToClipboard(md, e.currentTarget);
+    });
+    $("btn-analytics-retry-wrong")?.addEventListener("click", startRetryWrongFromAnalytics);
+    $("btn-ana-frequent-more")?.addEventListener("click", () => {
+      state.analyticsFrequentLimit += 20;
+      renderAnalyticsTab();
+    });
+    $("btn-clear-history")?.addEventListener("click", () => {
+      if (!confirm("Bạn có chắc muốn xóa toàn bộ lịch sử bài thi thử?")) return;
+      state.examHistory = [];
+      state.lastFinishedExamRecord = null;
+      saveExamHistory();
+      touchLocalUpdatedAt();
+      scheduleAutoPush();
+      renderAnalyticsTab();
+    });
+    $("ana-topic-stats")?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-topic-study");
+      if (!btn) return;
+      const topicId = btn.dataset.topicId;
+      const ch = btn.dataset.chapter || "all";
+      if (!topicId) return;
+      state.studyChapter = ch;
+      state.studyTopic = topicId;
+      state.studyStatusFilter = "all";
+      $("study-chapter-pills")
+        .querySelectorAll(".pill-btn")
+        .forEach((b) => b.classList.toggle("active", b.dataset.chapter === ch));
+      $("study-status-pills")
+        .querySelectorAll(".pill-btn")
+        .forEach((b) => b.classList.toggle("active", b.dataset.status === "all"));
+      renderStudyTopicOptions();
+      buildStudyQueue();
+      switchTab("study");
+    });
+    $("ana-history-list")?.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("[data-action='toggle-detail']");
+      if (toggleBtn) {
+        const card = toggleBtn.closest(".history-item");
+        const detail = card?.querySelector(".history-wrong-detail");
+        if (detail) {
+          detail.hidden = !detail.hidden;
+          toggleBtn.textContent = detail.hidden
+            ? `👁️ Xem câu sai (${toggleBtn.dataset.count || 0})`
+            : "🔼 Thu gọn";
+        }
+        return;
+      }
+      const copyBtn = e.target.closest("[data-action='copy-exam']");
+      if (copyBtn) {
+        const rec = state.examHistory.find((h) => h.id === copyBtn.dataset.id);
+        if (rec) {
+          copyTextToClipboard(buildMistakeMarkdownReport(rec), copyBtn);
+        }
+        return;
+      }
+      const delBtn = e.target.closest("[data-action='delete-exam']");
+      if (delBtn) {
+        const id = delBtn.dataset.id;
+        state.examHistory = state.examHistory.filter((h) => h.id !== id);
+        if (state.lastFinishedExamRecord?.id === id) {
+          state.lastFinishedExamRecord = null;
+        }
+        saveExamHistory();
+        touchLocalUpdatedAt();
+        scheduleAutoPush();
+        renderAnalyticsTab();
+      }
     });
 
     // Phase 3: Gemini AI Config Modal
@@ -3635,6 +4543,7 @@
     loadStudyPrefs();
     loadNotes();
     loadPins();
+    loadExamHistory();
     loadAiConfig();
     bindEvents();
     initSyncUI();
@@ -3674,6 +4583,8 @@
       state.questions = questions;
       state.questionsById = new Map(questions.map((q) => [q.id, q]));
       state.theoryById = new Map(cards.map((c) => [c.id, c]));
+      computeDuplicateIds();
+      renderStudyTopicOptions();
 
       $("status-banner").hidden = true;
       $("main-content").hidden = false;
