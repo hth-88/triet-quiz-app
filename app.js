@@ -822,11 +822,19 @@
   }
 
   const CURRICULUM_MISMATCH_RE =
-    /lệch giáo trình|lệch đáp án|lệch nguyên văn|lưu ý bộ đề|lưu ý đề thi|bộ đề trắc nghiệm cũ/i;
+    /đã hiệu đính|lệch giáo trình|lệch đáp án|lệch nguyên văn|lưu ý bộ đề|lưu ý đề thi|bộ đề trắc nghiệm cũ/i;
 
   function hasCurriculumWarn(qid) {
+    const q = state.questionsById.get(qid);
+    if (q?.bank_answer) return true;
     const warn = state.explanationsById[qid]?.warn;
     return Boolean(warn && CURRICULUM_MISMATCH_RE.test(warn));
+  }
+
+  function getCurriculumWarnBadgeText(q) {
+    return q?.bank_answer
+      ? "⚠ Câu đặc biệt (đã hiệu đính • có đáp án cũ NH)"
+      : "⚠ Câu đặc biệt (lệch giáo trình)";
   }
 
   function computeScopeStats() {
@@ -1234,7 +1242,14 @@
       .map(([key, text]) => {
         const isCorrect = key === q.answer;
         const isUserWrong = selectedKey !== null && key === selectedKey && key !== q.answer;
-        const cls = isCorrect ? "is-correct" : isUserWrong ? "is-wrong" : "is-neutral";
+        const isBankOld = Boolean(q.bank_answer && key === q.bank_answer && key !== q.answer);
+        const cls = [
+          isCorrect ? "is-correct" : isUserWrong ? "is-wrong" : "is-neutral",
+          isBankOld ? "is-bank-old" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const bankOldTag = isBankOld ? `<span class="bank-old-tag">⚑ Đáp án cũ NH</span>` : "";
         const tagHtml = isCorrect
           ? `<span class="review-opt-tag">✓ Đúng</span>`
           : isUserWrong
@@ -1244,7 +1259,7 @@
           <div class="review-opt ${cls}">
             <span class="review-opt-key">${escapeHtml(key)}</span>
             <span class="review-opt-text">${escapeHtml(text)}</span>
-            ${tagHtml}
+            ${bankOldTag}${tagHtml}
           </div>
         `;
       })
@@ -1381,7 +1396,11 @@
     }
     const isWarn = hasCurriculumWarn(q.id);
     $("study-question-card").classList.toggle("is-curriculum-warn", isWarn);
-    $("study-warn-badge").hidden = !isWarn;
+    const studyWarnBadge = $("study-warn-badge");
+    studyWarnBadge.hidden = !isWarn;
+    if (isWarn) {
+      studyWarnBadge.textContent = getCurriculumWarnBadgeText(q);
+    }
     const reqBadge = $("study-requeue-badge");
     reqBadge.hidden = !isRequeueMode;
     if (isRequeueMode) {
@@ -1437,8 +1456,15 @@
 
     const inlineWarnEl = $("study-inline-warn");
     const exp = state.explanationsById[q.id];
-    if (answered && exp?.warn) {
-      inlineWarnEl.innerHTML = `⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}`;
+    if (answered && (exp?.warn || q.bank_answer)) {
+      const compareHtml = q.bank_answer
+        ? `<div class="bank-compare-box">
+            <div><span class="bank-compare-new">✓ Đáp án hiệu đính (đang chấm):</span> ${escapeHtml(q.answer)}. ${escapeHtml(q.options[q.answer] || "")}</div>
+            <div><span class="bank-compare-old">⚑ Đáp án cũ ngân hàng:</span> ${escapeHtml(q.bank_answer)}. ${escapeHtml(q.options[q.bank_answer] || "")}</div>
+          </div>`
+        : "";
+      const warnTextHtml = exp?.warn ? `⚠️ <strong>Lưu ý / Bẫy:</strong> ${escapeHtml(exp.warn)}` : "";
+      inlineWarnEl.innerHTML = `${compareHtml}${warnTextHtml}`;
       inlineWarnEl.hidden = false;
     } else {
       inlineWarnEl.hidden = true;
@@ -1460,16 +1486,24 @@
         } else if (origKey === item.selectedKey) {
           btn.classList.add("wrong");
         }
+        if (q.bank_answer && origKey === q.bank_answer && origKey !== q.answer) {
+          btn.classList.add("is-bank-old");
+        }
       }
 
       const optTextHtml =
         shouldHighlight && origKey === q.answer
           ? highlightKeywordsHtml(q.options[origKey], questionKeywords)
           : escapeHtml(q.options[origKey]);
+      const bankOldTagHtml =
+        answered && q.bank_answer && origKey === q.bank_answer && origKey !== q.answer
+          ? `<span class="bank-old-tag">⚑ Đáp án cũ NH</span>`
+          : "";
 
       btn.innerHTML = `
         <span class="option-key">${displayLetter(idx)}</span>
         <span class="option-text">${optTextHtml}</span>
+        ${bankOldTagHtml}
       `;
       btn.addEventListener("click", () => handleStudyAnswer(origKey));
       optsEl.appendChild(btn);
@@ -1700,7 +1734,7 @@
               ? '<span class="badge badge-danger">✗ Đang sai</span>'
               : "";
         const warnBadge = isWarn
-          ? '<span class="badge badge-warn-special">⚠ Câu đặc biệt (lệch giáo trình)</span>'
+          ? `<span class="badge badge-warn-special">${escapeHtml(getCurriculumWarnBadgeText(q))}</span>`
           : "";
 
         let noteHtml = "";
@@ -2211,7 +2245,7 @@
         const exp = state.explanationsById[q.id];
         const card = state.theoryById.get(q.theory_id);
         const warnBadge = isWarn
-          ? `<span class="badge badge-warn-special">⚠ Câu đặc biệt (lệch giáo trình)</span>`
+          ? `<span class="badge badge-warn-special">${escapeHtml(getCurriculumWarnBadgeText(q))}</span>`
           : "";
         const statusLabel = isCorrect ? "✓ Đúng" : isUnanswered ? "✗ Bỏ trống" : "✗ Sai";
 

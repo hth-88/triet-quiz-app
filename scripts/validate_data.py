@@ -63,6 +63,13 @@ def main() -> int:
         if ans not in opts:
             errors.append(f"{qid}: answer '{ans}' not in options {list(opts.keys())}")
 
+        bank_ans = q.get("bank_answer")
+        if bank_ans is not None:
+            if bank_ans not in opts:
+                errors.append(f"{qid}: bank_answer '{bank_ans}' not in options {list(opts.keys())}")
+            elif bank_ans == ans:
+                errors.append(f"{qid}: bank_answer '{bank_ans}' equals answer '{ans}'")
+
         raw_blob = text + " " + " ".join(opts.values())
         for bad in ("studeersnel", "lOMoARcPSD", "messages.", "\u0391", "\u0392"):
             if bad in raw_blob:

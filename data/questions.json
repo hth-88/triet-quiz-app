@@ -1886,8 +1886,9 @@
       "C": "1844 - 1848",
       "D": "1848 - 1895"
     },
-    "answer": "C",
-    "theory_id": "c1_03"
+    "answer": "D",
+    "theory_id": "c1_03",
+    "bank_answer": "C"
   },
   {
     "id": "C1_143",
@@ -3244,8 +3245,9 @@
       "C": "Quan hệ xã hội",
       "D": "Tất cả các đáp án đều đúng"
     },
-    "answer": "B",
-    "theory_id": "c2_03"
+    "answer": "A",
+    "theory_id": "c2_03",
+    "bank_answer": "B"
   },
   {
     "id": "C2_076",
@@ -3356,8 +3358,9 @@
       "C": "Có một loại lượng và nhiều loại chất",
       "D": "Có nhiều loại lượng và nhiều loại chất"
     },
-    "answer": "C",
-    "theory_id": "c2_08"
+    "answer": "D",
+    "theory_id": "c2_08",
+    "bank_answer": "C"
   },
   {
     "id": "C2_084",
@@ -4965,8 +4968,9 @@
       "C": "quan hệ sản xuất… lực lượng sản xuất…cơ sở hạ tầng",
       "D": "lực lượng sản xuất … quan hệ sản xuất … kiến trúc thượng tầng"
     },
-    "answer": "D",
-    "theory_id": "c3_02"
+    "answer": "B",
+    "theory_id": "c3_02",
+    "bank_answer": "D"
   },
   {
     "id": "C3_045",
@@ -5889,8 +5893,9 @@
       "C": "Mang bản chất của giai cấp bị trị",
       "D": "Tất cả các phương trên đều sai"
     },
-    "answer": "B",
-    "theory_id": "c3_09"
+    "answer": "D",
+    "theory_id": "c3_09",
+    "bank_answer": "B"
   },
   {
     "id": "C3_122",
@@ -6029,8 +6034,9 @@
       "C": "cơ sở hạ tầng",
       "D": "kiến trúc thượng tầng"
     },
-    "answer": "A",
-    "theory_id": "c3_02"
+    "answer": "B",
+    "theory_id": "c3_02",
+    "bank_answer": "A"
   },
   {
     "id": "C3_132",
