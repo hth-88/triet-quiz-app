@@ -2190,6 +2190,12 @@ kbd {
   color: var(--wrong);
 }
 
+.exam-coverage-summary {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
 @media (max-width: 640px) {
   .exam-chapter-grid {
     grid-template-columns: 1fr;

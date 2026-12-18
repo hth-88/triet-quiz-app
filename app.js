@@ -217,6 +217,7 @@
     examChapters: [1, 2, 3],
     examActiveLabel: "Full 3 chương (50 câu)",
     examGradingMode: "defer", // 'defer' | 'instant'
+    examSamplingMode: "smart", // 'smart' | 'uniform'
     examStatus: "idle", // 'idle' | 'active' | 'finished'
     examItems: [], // [{ qid, optionOrder, selectedKey }]
     examIndex: 0,
@@ -1861,6 +1862,74 @@
       summaryEl.textContent = `Đề 50 câu: ${breakdown}`;
       summaryEl.classList.remove("is-error");
     }
+
+    const covEl = $("exam-coverage-summary");
+    if (covEl) {
+      const stats = buildExamAppearanceStats();
+      const scopeQs = state.questions.filter((q) => selected.includes(q.chapter));
+      const seenCount = scopeQs.filter((q) => stats.appearCount.has(q.id)).length;
+      const unseenCount = scopeQs.length - seenCount;
+      if (state.examHistory.length === 0) {
+        covEl.textContent = `Chưa có lịch sử thi thử • Toàn bộ ${scopeQs.length} câu đang ở mức ưu tiên bằng nhau.`;
+      } else {
+        covEl.textContent = `Độ phủ thi thử (${state.examHistory.length} đề): đã gặp ${seenCount}/${scopeQs.length} câu • còn ${unseenCount} câu chưa từng vào đề.`;
+      }
+    }
+  }
+
+  function buildExamAppearanceStats() {
+    const lastExamIdx = new Map();
+    const appearCount = new Map();
+    const history = Array.isArray(state.examHistory) ? state.examHistory : [];
+    for (let idx = 0; idx < history.length; idx++) {
+      const items = history[idx]?.items;
+      if (!Array.isArray(items)) continue;
+      for (const it of items) {
+        const qid = it?.qid;
+        if (!qid) continue;
+        if (!lastExamIdx.has(qid)) {
+          lastExamIdx.set(qid, idx);
+        }
+        appearCount.set(qid, (appearCount.get(qid) || 0) + 1);
+      }
+    }
+    return { lastExamIdx, appearCount };
+  }
+
+  function computeExamQuestionWeight(qid, stats) {
+    if (!stats.lastExamIdx.has(qid)) {
+      return 8.0;
+    }
+    const gap = stats.lastExamIdx.get(qid);
+    const count = stats.appearCount.get(qid) || 1;
+    const recencyWeight = Math.min(6.5, 0.5 + gap * 0.75);
+    return recencyWeight / (1 + count * 0.3);
+  }
+
+  function weightedSampleWithoutReplacement(pool, count, getWeight) {
+    const remaining = pool.slice();
+    const picked = [];
+    const target = Math.min(count, remaining.length);
+    for (let k = 0; k < target; k++) {
+      let totalWeight = 0;
+      const weights = remaining.map((item) => {
+        const w = Math.max(0.01, Number(getWeight(item)) || 0.01);
+        totalWeight += w;
+        return w;
+      });
+      let r = Math.random() * totalWeight;
+      let chosenIdx = remaining.length - 1;
+      for (let i = 0; i < remaining.length; i++) {
+        r -= weights[i];
+        if (r <= 0) {
+          chosenIdx = i;
+          break;
+        }
+      }
+      picked.push(remaining[chosenIdx]);
+      remaining.splice(chosenIdx, 1);
+    }
+    return picked;
   }
 
   function startMockExam() {
@@ -1869,8 +1938,15 @@
       return;
     }
     stopExamTimer();
+    const useSmart = state.examSamplingMode === "smart" && state.examHistory.length > 0;
+    const appearanceStats = useSmart ? buildExamAppearanceStats() : null;
     const pickChapter = (ch, count) => {
       const pool = state.questions.filter((q) => q.chapter === ch);
+      if (useSmart) {
+        return weightedSampleWithoutReplacement(pool, count, (q) =>
+          computeExamQuestionWeight(q.id, appearanceStats)
+        );
+      }
       return shuffleArray(pool).slice(0, count);
     };
 
@@ -2199,6 +2275,7 @@
     state.lastFinishedExamRecord = examRecord;
     saveExamHistory();
     saveProgress();
+    syncExamChapterUI();
 
     $("exam-score-num").textContent = `${correctCount}/${total}`;
     $("exam-score-10").textContent = `${score10} / 10 điểm`;
@@ -4352,6 +4429,19 @@
       if (!btn) return;
       state.examGradingMode = btn.dataset.grading === "instant" ? "instant" : "defer";
       $("exam-grading-pills")
+        .querySelectorAll(".exam-mode-btn")
+        .forEach((b) => {
+          const isActive = b === btn;
+          b.classList.toggle("active", isActive);
+          b.setAttribute("aria-checked", String(isActive));
+        });
+    });
+
+    $("exam-sampling-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".exam-mode-btn");
+      if (!btn) return;
+      state.examSamplingMode = btn.dataset.sampling === "uniform" ? "uniform" : "smart";
+      $("exam-sampling-pills")
         .querySelectorAll(".exam-mode-btn")
         .forEach((b) => {
           const isActive = b === btn;
